@@ -8,3 +8,10 @@
   - Also: `toCtunError` drops non-numeric error codes such as
     `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` and shows `?`. Show the code instead.
   - Test: a launcher that prints more than 1 MiB of valid JSON must parse.
+
+Plan for the next four: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.md).
+
+- [ ] **Run ctun only in WSL on Windows**, with one config (part A).
+- [x] **One login form instead of three input boxes** (part B).
+- [ ] **Make login, response times and overall responsiveness much better** (part C).
+- [ ] **Show in the Setup view when the Claude skill is outdated** (part D).

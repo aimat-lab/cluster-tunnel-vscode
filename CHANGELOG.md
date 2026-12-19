@@ -3,6 +3,13 @@
 All notable changes to the ctun VS Code extension. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+
+- On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
+  file inside WSL, and the Setup view says when ctun still needs its setup there.
+
 ## [0.2.0] - 2026-11-23
 
 ### Changed

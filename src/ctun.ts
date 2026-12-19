@@ -145,6 +145,7 @@ export type CtunErrorKind =
   | "budget_exhausted"
   | "budget_guard_error"
   | "note_reference_invalid"
+  | "wsl_setup_needed"
   | "timeout"
   | "not_found"
   | "malformed_json"
@@ -156,6 +157,7 @@ const EXIT_CODE_KINDS: Record<number, CtunErrorKind> = {
   11: "budget_exhausted",
   12: "budget_guard_error",
   13: "note_reference_invalid",
+  15: "wsl_setup_needed",
 };
 
 export class CtunError extends Error {

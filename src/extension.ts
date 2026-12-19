@@ -13,6 +13,7 @@ import { pendingReviews, projectLabel } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
+import { openablePath } from "./wslPath";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
 import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
 import { askRenamedProject, ProjectRenameServices, renameProject } from "./projectRename";
@@ -207,7 +208,7 @@ async function pickLiveCluster(data: ClusterData): Promise<string | undefined> {
 async function openConfig(ctun: Ctun): Promise<void> {
   const configPath = (await ctun.run(["config", "--path"])).trim();
   try {
-    await vscode.window.showTextDocument(vscode.Uri.file(configPath));
+    await vscode.window.showTextDocument(vscode.Uri.file(await openablePath(configPath)));
   } catch {
     void vscode.window.showErrorMessage(`No ctun config at ${configPath}. Create one with \`ctun config --init\`.`);
   }

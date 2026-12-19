@@ -57,6 +57,9 @@ function ctunCheck({ ctunPath, ctunVersion, refreshed, ctunError }: SetupInputs)
       fix,
     };
   }
+  if (ctunError?.kind === "wsl_setup_needed") {
+    return { label: "ctun", health: "broken", description: "needs setup in WSL", tooltip: ctunError.message, fix };
+  }
   if (ctunError) {
     return { label: "ctun", health: "broken", description: "fails", tooltip: ctunError.message, fix };
   }

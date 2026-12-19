@@ -14,7 +14,8 @@ own, and your password and OTP go straight to ctun's stdin.
 
 1. **Install ctun** 0.9.0 or newer, as its
    [README](https://github.com/aimat-lab/cluster-tunnel) describes, and run
-   `ctun config --init`. On Windows, ctun runs ssh inside WSL 2.
+   `ctun config --init`. On Windows, ctun runs inside WSL 2;
+   its README has the steps.
 2. **Install the extension** from the
    [Marketplace](https://marketplace.visualstudio.com/items?itemName=AiMatGroup.cluster-tunnel):
    search for **Cluster Tunnel** in the Extensions view (`Ctrl+Shift+X`), or run

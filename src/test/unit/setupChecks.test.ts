@@ -36,6 +36,12 @@ test("a missing ctun is broken and its clusters wait for it", () => {
   assert.deepStrictEqual(rows.slice(0, 2), ["ctun: broken not found at ctun", "Clusters: checking needs a working ctun"]);
 });
 
+test("a ctun that is not set up in WSL says so and shows ctun's instructions", () => {
+  const message = "Move it once with: ctun wsl-setup";
+  const ctun = setupChecks({ ...WORKING, ctunError: { kind: "wsl_setup_needed", message } })[0];
+  assert.deepStrictEqual([ctun.health, ctun.description, ctun.tooltip], ["broken", "needs setup in WSL", message]);
+});
+
 test("a ctun older than the minimum is broken, even while it fails", () => {
   const failing = { kind: "failed" as const, message: "No such command 'list'." };
   assert.strictEqual(summary({ ...WORKING, ctunVersion: "0.6.0", ctunError: failing })[0], "ctun: broken 0.6.0, needs 0.9.0 or newer");

@@ -12,6 +12,7 @@ import { JobsPanel, JobsPanelServices } from "./jobsPanel";
 import { pendingReviews, projectLabel } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
+import { LoginWindow } from "./loginWindow";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
 import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
@@ -20,6 +21,7 @@ import { DRAFT_PROJECT_INFO, ProjectsView } from "./projectsView";
 import { SETUP_VIEW_ID, SetupView } from "./setupView";
 import { customizeNoteWriting, offerSkillInstall } from "./skillCommand";
 import { createStatusBar } from "./statusBar";
+import type { Monitor } from "./windowBounds";
 
 export function activate(context: vscode.ExtensionContext): void {
   const data = new ClusterData(createCtun);
@@ -78,8 +80,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  const { loginWindow, registration: loginEditor } = LoginWindow.register(context.extensionUri);
+
   context.subscriptions.push(
     data,
+    loginEditor,
     addOns,
     hiddenProjects,
     draftProjects,
@@ -123,7 +128,9 @@ export function activate(context: vscode.ExtensionContext): void {
       await hiddenProjects.showOnly(project, projectTree.knownProjects());
       showJobs();
     }),
-    vscode.commands.registerCommand("ctun.login", (cluster: string) => logIn(createCtun(), data, cluster, loginMethod())),
+    vscode.commands.registerCommand("ctun.login", (cluster: string, monitor?: Monitor) =>
+      logIn({ ctun: createCtun(), data, loginWindow }, cluster, loginMethod(), { monitor }),
+    ),
     vscode.commands.registerCommand("ctun.logout", (cluster: string) => logOut(createCtun(), data, cluster)),
   );
   registerWandbAddOn(context, addOns);
@@ -132,7 +139,10 @@ export function activate(context: vscode.ExtensionContext): void {
       return Promise.resolve(undefined);
     }
     const deadline = Date.now() + request.timeout * 1000;
-    return logIn(createCtun(request.config), data, request.cluster, "vscode", request.session_limit, deadline);
+    return logIn({ ctun: createCtun(request.config), data, loginWindow }, request.cluster, "vscode", {
+      sessionLimit: request.session_limit,
+      deadline,
+    });
   });
   void data.refresh();
 }

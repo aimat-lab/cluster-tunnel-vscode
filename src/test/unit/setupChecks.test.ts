@@ -25,7 +25,7 @@ test("a working setup is all ok", () => {
   assert.deepStrictEqual(summary(WORKING), [
     "ctun: ok 0.9.0",
     "Clusters: ok 2 configured",
-    "Login: plain VS Code input boxes",
+    "Login: plain VS Code window",
     "Claude skill: ok installed",
     "W&B: off add-on off",
   ]);

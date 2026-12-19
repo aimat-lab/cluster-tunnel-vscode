@@ -34,8 +34,8 @@ The **Setup** view in the sidebar shows what is missing and fixes it in one clic
 
 Each cluster shows its tunnel state, budget use and running / queued jobs. Drag a
 cluster (or press Alt+Up / Alt+Down on it) to reorder them. **Log in**
-asks for budget, OTP and password in VS Code input boxes. `ctun login -i` from an
-agent or terminal asks in the same window.
+opens a small window for the OTP, password and budget. `ctun login -i` from an
+agent or terminal opens the same one.
 
 ![Clusters and Projects views](docs/images/clusters-view.png)
 
@@ -98,7 +98,7 @@ Tag W&B Runs**.
 | Setting | Default | Meaning |
 |---|---|---|
 | `ctun.path` | `ctun` | The `ctun` executable, if it is not on `PATH`. |
-| `ctun.login.method` | `vscode` | `vscode`: VS Code input boxes. `window`: ctun's own login window. |
+| `ctun.login.method` | `vscode` | `vscode`: a small VS Code window. `window`: ctun's own login window. |
 | `ctun.addons.wandb.enabled` | `false` | Turns on the W&B add-on. |
 | `ctun.addons.wandb.entity` | empty | W&B user or team to search; empty means the API key's own. |
 | `ctun.addons.wandb.metrics` | `val/loss`, `val/mae_T_trans` | Metrics shown per run. |

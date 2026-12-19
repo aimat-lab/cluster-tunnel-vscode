@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import type { ClusterData } from "./clusterData";
 import type { ClusterOrder } from "./clusterOrder";
 import { buildClustersModel, ClustersModel } from "./clustersModel";
+import type { Monitor } from "./windowBounds";
 import { webviewHtml } from "./webviewHtml";
 
 export const CLUSTERS_VIEW_ID = "ctun.clusters";
@@ -9,7 +10,7 @@ export const CLUSTERS_VIEW_ID = "ctun.clusters";
 /** Messages the webview sends; it never gets data any other way than `postMessage`. */
 type WebviewMessage =
   | { type: "ready" }
-  | { type: "login"; cluster: string }
+  | { type: "login"; cluster: string; monitor: Monitor }
   | { type: "logout"; cluster: string }
   | { type: "showJobs" }
   | { type: "showCommands"; cluster: string }
@@ -47,7 +48,7 @@ export class ClustersView implements vscode.WebviewViewProvider {
         this.post();
         return;
       case "login":
-        await vscode.commands.executeCommand("ctun.login", message.cluster);
+        await vscode.commands.executeCommand("ctun.login", message.cluster, message.monitor);
         return;
       case "logout":
         await vscode.commands.executeCommand("ctun.logout", message.cluster);

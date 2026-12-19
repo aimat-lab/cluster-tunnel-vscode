@@ -280,6 +280,18 @@
         }
       ]
     },
+    "customEditors": [
+      {
+        "viewType": "ctun.login",
+        "displayName": "Cluster login",
+        "selector": [
+          {
+            "filenamePattern": "ctun-login:/**"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
     "configuration": {
       "title": "ctun",
       "properties": {
@@ -297,7 +309,7 @@
           "default": "vscode",
           "enumDescriptions": [
             "ctun's own login window (tkinter).",
-            "VS Code input boxes; the secrets reach ctun on stdin only."
+            "A small VS Code window; the secrets reach ctun on stdin only."
           ],
           "markdownDescription": "How **Log in** asks for the session budget, password and OTP. Also applies to `ctun login -i` run by agents and terminals of this window."
         },

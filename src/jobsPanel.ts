@@ -24,6 +24,7 @@ import {
 import { StateGroupId, stateGroup } from "./jobStates";
 import type { HiddenProjects } from "./hiddenProjects";
 import { normalizeProject, selfAndAncestors } from "./projectTree";
+import type { Monitor } from "./windowBounds";
 import { webviewHtml } from "./webviewHtml";
 
 /** Each refresh runs `sacct` on a login node, so not more often than this. */
@@ -50,7 +51,7 @@ type WebviewMessage =
   | { type: "sort"; column: ColumnId }
   | { type: "pickSince"; since: string }
   | { type: "refresh" }
-  | { type: "login"; cluster: string }
+  | { type: "login"; cluster: string; monitor: Monitor }
   | { type: "expand"; key: string }
   | { type: "select"; key: string; extend: "toggle" | "range" }
   | { type: "clearSelection" }
@@ -183,7 +184,7 @@ export class JobsPanel {
         await this.refresh("withProjects");
         return;
       case "login":
-        void vscode.commands.executeCommand("ctun.login", message.cluster);
+        void vscode.commands.executeCommand("ctun.login", message.cluster, message.monitor);
         return;
       case "expand":
         this.selected.clear();

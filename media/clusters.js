@@ -17,10 +17,21 @@
     return node;
   }
 
+  /** The monitor this view is on, in screen coordinates. */
+  function monitor() {
+    const { availLeft: left, availTop: top, availWidth: width, availHeight: height } = window.screen;
+    return { left, top, width, height };
+  }
+
+  /** The login window opens on the monitor of the click. */
+  function atClick(message) {
+    return message.type === "login" ? { ...message, monitor: monitor() } : message;
+  }
+
   function button(className, text, message) {
     const node = el("button", className, text);
     node.type = "button";
-    node.addEventListener("click", () => vscode.postMessage(message));
+    node.addEventListener("click", () => vscode.postMessage(atClick(message)));
     return node;
   }
 

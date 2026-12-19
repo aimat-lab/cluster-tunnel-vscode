@@ -3,6 +3,17 @@
 All notable changes to the ctun VS Code extension. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Changed
+
+- **Log in** asks for the OTP, password and budget in one small window instead of three
+  input boxes, on the monitor you clicked on. After a failed login it stays open and shows why.
+
+### Fixed
+
+- An empty budget now means no limit, as the login says. It used the limit in ctun's config.
+
 ## [0.2.0] - 2026-11-23
 
 ### Changed

@@ -34,7 +34,7 @@ export interface SetupInputs {
 }
 
 const LOGIN_METHOD_LABELS: Record<LoginMethod, string> = {
-  vscode: "VS Code input boxes",
+  vscode: "VS Code window",
   window: "ctun's login window",
 };
 

@@ -1,0 +1,53 @@
+/* Every colour, border and font is a theme token (--vscode-*), so any theme, high contrast included, styles the form. */
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+/* VS Code decides how large the window is, so the form sits in its centre. */
+#app { display: grid; place-content: center; min-height: 100vh; }
+
+form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 12px;
+  box-sizing: border-box;
+  width: min(420px, 100vw);
+  padding: 20px;
+}
+
+h1 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 1.25em; font-weight: 600; }
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 2px;
+  background: var(--vscode-input-background);
+  color: var(--vscode-input-foreground);
+  font: inherit;
+}
+input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+.error { grid-column: 1 / -1; max-height: 4.5em; margin: 0; overflow: auto; color: var(--vscode-errorForeground); }
+.error:empty { display: none; }
+input:disabled, button:disabled { opacity: 0.6; cursor: default; }
+
+.buttons { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+button {
+  padding: 4px 14px;
+  border: 1px solid var(--vscode-button-border, var(--vscode-contrastBorder, transparent));
+  border-radius: 2px;
+  font: inherit;
+  cursor: pointer;
+}
+button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.primary:hover { background: var(--vscode-button-hoverBackground); }
+.secondary { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }

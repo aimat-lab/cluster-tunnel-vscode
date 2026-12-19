@@ -26,7 +26,7 @@ export class ClusterData implements vscode.Disposable {
   updatedAt: Date | undefined;
   /** The finished-jobs window passed to `ctun jobs list --since`. */
   since: string = DEFAULT_FILTERS.since;
-  /** Clusters whose login window is open. */
+  /** Clusters a `ctun login` runs for. */
   readonly loggingIn = new Set<string>();
 
   private readonly changed = new vscode.EventEmitter<void>();

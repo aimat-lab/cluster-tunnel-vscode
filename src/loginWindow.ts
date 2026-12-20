@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { LoginOutcome } from "./loginBridge";
 import { Credentials, LoginEntries, LoginForm, toCredentials } from "./loginForm";
 import { webviewHtml } from "./webviewHtml";
-import { centredOn, Monitor } from "./windowBounds";
+import { centredOn, Monitor, Size } from "./windowBounds";
 
 type WebviewMessage = { type: "ready" } | { type: "submit"; entries: LoginEntries } | { type: "cancel" };
 
@@ -25,7 +25,12 @@ interface OpenLogin {
 /** The custom editor in package.json; only an editor can open in a window of a chosen size. */
 const LOGIN_EDITOR = "ctun.login";
 const LOGIN_SCHEME = "ctun-login";
-const WINDOW_SIZE = { width: 460, height: 310 };
+
+/** VS Code makes no window with a title bar smaller than 400 × 270. */
+const WINDOW_WIDTH = 400;
+/** Title bar, heading, buttons and room for an error; a field adds `FIELD_HEIGHT`. */
+const HEIGHT_WITHOUT_FIELDS = 199;
+const FIELD_HEIGHT = 37;
 
 /**
  * The command behind the public `vscode.openWith`. Only this internal one can open a new
@@ -65,7 +70,7 @@ export class LoginWindow implements vscode.CustomReadonlyEditorProvider {
     this.logins.set(key, login);
     const expiry = deadline === undefined ? undefined : setTimeout(() => expire(login), deadline - Date.now());
     try {
-      await openInNewWindow(uri, monitor);
+      await openInNewWindow(uri, windowSize(form), monitor);
       return await outcome;
     } finally {
       clearTimeout(expiry);
@@ -141,9 +146,15 @@ function expire(login: OpenLogin): void {
   }
 }
 
-/** Opens `uri` in a window of `WINDOW_SIZE`, or of VS Code's default size where the internal command fails. */
-async function openInNewWindow(uri: vscode.Uri, monitor: Monitor | undefined): Promise<void> {
-  const window = { bounds: monitor ? centredOn(monitor, WINDOW_SIZE) : WINDOW_SIZE, compact: true, alwaysOnTop: true };
+function windowSize({ requiresOtp, requiresPassword }: LoginForm): Size {
+  const budgetField = 1;
+  const fieldCount = Number(requiresOtp) + Number(requiresPassword) + budgetField;
+  return { width: WINDOW_WIDTH, height: HEIGHT_WITHOUT_FIELDS + fieldCount * FIELD_HEIGHT };
+}
+
+/** Opens `uri` in a window of `size`, or of VS Code's default size where the internal command fails. */
+async function openInNewWindow(uri: vscode.Uri, size: Size, monitor: Monitor | undefined): Promise<void> {
+  const window = { bounds: monitor ? centredOn(monitor, size) : size, compact: true, alwaysOnTop: true };
   try {
     await vscode.commands.executeCommand(INTERNAL_OPEN_WITH, uri, LOGIN_EDITOR, [NEW_WINDOW_GROUP, { auxiliary: window }]);
   } catch {

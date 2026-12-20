@@ -1,6 +1,7 @@
 # Plan: ctun only in WSL, one login form, faster calls, skill updates
 
-Status: 2026-12-19. Part B is built, the rest is a proposal. The
+Status: 2026-12-19. Part B is built. Part A is built in both
+repos, but not released or installed yet. C and D are proposals. The
 decisions marked **open** need the user.
 
 Four parts. Each can ship alone, but A gives most of C's speed-up, so build A first.
@@ -50,22 +51,25 @@ clusters, the WSL config has only haicore. The control sockets are already share
 5. A one-time migration copies the Windows config, budget scripts, sessions and command
    logs into WSL. It shows the differences and asks before it replaces anything. It
    keeps the Windows files as a backup.
-6. Remove the old bridge: `wsl.py`, the streamed `pty_login.py`, the Windows branches.
+6. Keep `wsl.py` and the streamed `pty_login.py` for now: the Python API on Windows
+   (`cluster_tunnel.api`) still uses them.
 
 **Extension**
 
-7. On Windows, call `wsl.exe -e ctun` directly, without the forwarder.
+7. Moved to part C: call `wsl.exe -e ctun` directly, without the forwarder.
 8. Open the config through `\\wsl.localhost\<distro>\...`.
-9. Setup view: rows for WSL and for ctun inside WSL, each with its fix.
+9. Setup view: the ctun row says when WSL or the ctun in WSL needs setup (exit code 15);
+   its tooltip has the command to run.
 10. New login bridge. `ctun login -i` reaches VS Code through a Windows named pipe today,
-    which a Linux process can't open as a Unix socket. Proposal: the extension starts a
-    small relay in WSL that owns a Unix socket and forwards each line over stdin/stdout.
+    which a Linux process can't open as a Unix socket. The forwarder names its Windows
+    Python in `CTUN_WINDOWS_PYTHON`, and ctun in WSL talks to the pipe through it. The
+    extension needs no change.
 
 **Trap.** Today's shortcut points the wrong way: on the user's machine
 `~/.local/bin/ctun` in WSL is a symlink to the Windows `ctun.exe` (since 2026-12-14). So
 both sides already share the Windows config, but a call from WSL goes to Windows and back.
-With a forwarder, that is an endless loop. The migration
-must replace the link, and the forwarder must refuse a target that is a Windows program.
+With a forwarder, that is an endless loop. The
+forwarder refuses a target that is a Windows program and says how to remove the link.
 
 **Done when:** `ctun config --path` prints the same WSL path from PowerShell, Git Bash and
 WSL; a tunnel opened on one side works on the other; agents on both sides get the login

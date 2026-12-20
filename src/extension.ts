@@ -13,6 +13,7 @@ import { pendingReviews, projectLabel } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
 import { LoginWindow } from "./loginWindow";
+import { LastDataFile } from "./lastData";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
 import { openablePath } from "./wslPath";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
@@ -25,7 +26,7 @@ import { createStatusBar } from "./statusBar";
 import type { Monitor } from "./windowBounds";
 
 export function activate(context: vscode.ExtensionContext): void {
-  const data = new ClusterData(createCtun);
+  const data = new ClusterData(createCtun, new LastDataFile(context.globalStorageUri.fsPath));
   const addOns = new AddOnRegistry();
   const hiddenProjects = new HiddenProjects(context.globalState);
   const draftProjects = new DraftProjects(context.globalState);
@@ -145,7 +146,7 @@ export function activate(context: vscode.ExtensionContext): void {
       deadline,
     });
   });
-  void data.refresh();
+  void data.start();
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   totalsWithNested,
   treeOrder,
 } from "./projectTree";
+import { clockText } from "./timeText";
 
 /** ctun's `--since` has no "unlimited", so ten years stand in for it. */
 export const ALL_TIME_SINCE = "520w";
@@ -320,7 +321,7 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
     lockedClusters,
     errors: clusterErrors,
     showEmpty: rows.length === 0 && lockedClusters.length === 0,
-    updatedText: inputs.updatedAt ? `Updated ${inputs.updatedAt.toLocaleTimeString()}` : "Loading…",
+    updatedText: inputs.updatedAt ? `Updated ${clockText(inputs.updatedAt)}` : "Loading…",
     pendingCount: reviewCards.length,
     reviewCards,
     selectedCount: groups.flatMap((band) => band.rows).filter((row) => row.selected).length,

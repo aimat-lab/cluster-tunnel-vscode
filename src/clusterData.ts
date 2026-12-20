@@ -3,6 +3,7 @@ import { ClusterStatus, Ctun, CtunError, JobsReport, ProjectsReport } from "./ct
 import type { ClusterJobs } from "./clusterSummary";
 import { CLUSTERS_VIEW_ID } from "./clustersView";
 import { ALL_TIME_SINCE, DEFAULT_FILTERS } from "./jobsTable";
+import type { LastDataFile } from "./lastData";
 
 /** Data this young is shown as it is when a view comes back into sight; Refresh still reloads it. */
 const FRESH_FOR_MS = 15_000;
@@ -15,6 +16,8 @@ const FRESH_FOR_MS = 15_000;
  * `ctun projects list --json` reads every record, and projects rarely change, so
  * it runs only on the first refresh and on `refreshWithProjects`. The jobs of an
  * all-time window are as costly, so they reload only then and on `setSince`.
+ *
+ * A new window starts with the data of the last refresh, which `lastData` keeps.
  */
 export class ClusterData implements vscode.Disposable {
   statuses: ClusterStatus[] = [];
@@ -24,6 +27,8 @@ export class ClusterData implements vscode.Disposable {
   /** The error of the last refresh, if it failed as a whole. */
   error: CtunError | undefined;
   updatedAt: Date | undefined;
+  /** True while the data is from before this window opened. */
+  isFromLastWindow = false;
   /** The finished-jobs window passed to `ctun jobs list --since`. */
   since: string = DEFAULT_FILTERS.since;
   /** Clusters a `ctun login` runs for. */
@@ -37,7 +42,24 @@ export class ClusterData implements vscode.Disposable {
   /** Set by `refreshWithProjects` and `setSince`: the next refresh also reloads all-time jobs. */
   private jobsWanted = false;
 
-  constructor(private readonly ctun: () => Ctun) {}
+  constructor(
+    private readonly ctun: () => Ctun,
+    private readonly lastData: LastDataFile,
+  ) {}
+
+  /** Shows the data of the last refresh, if there is any, and refreshes everything behind it. */
+  async start(): Promise<void> {
+    const last = this.lastData.read();
+    if (last !== undefined) {
+      this.statuses = last.statuses;
+      this.jobs = last.jobs;
+      this.projects = last.projects;
+      this.updatedAt = new Date(last.updatedAt);
+      this.isFromLastWindow = true;
+      this.changed.fire();
+    }
+    await this.refreshWithProjects();
+  }
 
   /** Refreshes from ctun under a progress bar on the Clusters view; a call during a running refresh joins it. */
   refresh(): Promise<void> {
@@ -100,6 +122,8 @@ export class ClusterData implements vscode.Disposable {
       ]);
       this.error = undefined;
       this.updatedAt = new Date();
+      this.isFromLastWindow = false;
+      void this.save(this.updatedAt);
     } catch (error) {
       if (!(error instanceof CtunError)) {
         throw error;
@@ -107,6 +131,16 @@ export class ClusterData implements vscode.Disposable {
       this.error = error;
     }
     this.changed.fire();
+  }
+
+  private async save(updatedAt: Date): Promise<void> {
+    // A new window starts with the default window of finished jobs.
+    const jobs = this.since === DEFAULT_FILTERS.since ? this.jobs : undefined;
+    try {
+      await this.lastData.write({ updatedAt: updatedAt.getTime(), statuses: this.statuses, jobs, projects: this.projects });
+    } catch {
+      // The next window starts with older data or none.
+    }
   }
 
   /** Shows the overview as soon as it arrives, then each budget use as its probe answers. */

@@ -55,7 +55,7 @@ export class SetupView implements vscode.TreeDataProvider<SetupCheck> {
     return setupChecks({
       ctunPath,
       ctunVersion: await this.ctunVersion(ctunPath),
-      refreshed: this.data.updatedAt !== undefined || this.data.error !== undefined,
+      refreshed: (this.data.updatedAt !== undefined && !this.data.isFromLastWindow) || this.data.error !== undefined,
       ctunError: this.data.error,
       clusterCount: this.data.statuses.length,
       loginMethod: settings.get<LoginMethod>("login.method") ?? "vscode",

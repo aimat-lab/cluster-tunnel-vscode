@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import type { ClusterData } from "./clusterData";
 import type { ClusterOrder } from "./clusterOrder";
 import { buildClustersModel, ClustersModel } from "./clustersModel";
+import { agoText } from "./timeText";
 import type { Monitor } from "./windowBounds";
 import { webviewHtml } from "./webviewHtml";
 
@@ -83,6 +84,10 @@ export class ClustersView implements vscode.WebviewViewProvider {
   }
 
   private post(): void {
+    const { isFromLastWindow, updatedAt } = this.data;
+    if (this.view) {
+      this.view.description = isFromLastWindow && updatedAt ? agoText(updatedAt) : undefined;
+    }
     void this.view?.webview.postMessage({ type: "model", model: this.model() });
   }
 }

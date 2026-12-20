@@ -9,6 +9,8 @@ All notable changes to the ctun VS Code extension. The format follows
 
 - **Log in** asks for the OTP, password and budget in one small window instead of three
   input boxes, on the monitor you clicked on. After a failed login it stays open and shows why.
+- A new or reloaded window shows the last known clusters, jobs and projects at once, with
+  their age beside "Clusters", and refreshes them behind it.
 - On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
   file inside WSL, and the Setup view says when ctun still needs its setup there.
 

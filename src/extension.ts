@@ -8,6 +8,7 @@ import { loadChanges } from "./codeChanges";
 import { ColumnLayoutStore } from "./columnLayout";
 import { CommandsPanel, CommandsPanelServices } from "./commandsPanel";
 import { Ctun } from "./ctun";
+import { CtunVersion } from "./ctunVersion";
 import { JobsPanel, JobsPanelServices } from "./jobsPanel";
 import { pendingReviews, projectLabel } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
@@ -21,7 +22,8 @@ import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
 import { askRenamedProject, ProjectRenameServices, renameProject } from "./projectRename";
 import { DRAFT_PROJECT_INFO, ProjectsView } from "./projectsView";
 import { SETUP_VIEW_ID, SetupView } from "./setupView";
-import { customizeNoteWriting, offerSkillInstall } from "./skillCommand";
+import { announceSkillUpdate, customizeNoteWriting, offerSkillInstall } from "./skillCommand";
+import { SkillStatus } from "./skillStatus";
 import { createStatusBar } from "./statusBar";
 import type { Monitor } from "./windowBounds";
 
@@ -57,8 +59,11 @@ export function activate(context: vscode.ExtensionContext): void {
     treeDataProvider: projectTree,
     dragAndDropController: projectTree,
   });
-  const setup = new SetupView(data, addOns, createCtun);
-  const setupView = vscode.window.createTreeView(SETUP_VIEW_ID, { treeDataProvider: setup });
+  const ctunVersion = new CtunVersion(createCtun, ctunPath);
+  const skills = new SkillStatus(ctunVersion);
+  const setupView = vscode.window.createTreeView(SETUP_VIEW_ID, {
+    treeDataProvider: new SetupView(data, addOns, ctunVersion, skills),
+  });
 
   const services: JobsPanelServices = {
     data,
@@ -93,11 +98,14 @@ export function activate(context: vscode.ExtensionContext): void {
     clustersView,
     projectsView,
     setupView,
+    skills,
+    skills.onDidChange(() => announceSkillUpdate(createCtun, skills, context.globalState)),
+    setupView.onDidChangeVisibility(({ visible }) => visible && skills.refresh()),
     createStatusBar(data, pendingCount),
     vscode.commands.registerCommand("ctun.refresh", () => data.refreshWithProjects()),
     vscode.commands.registerCommand("ctun.openConfig", () => openConfig(createCtun())),
-    vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), () => setup.refresh())),
-    vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), () => setup.refresh())),
+    vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), skills)),
+    vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.showJobs", showJobs),
     vscode.commands.registerCommand("ctun.showCommands", showCommands),
     vscode.commands.registerCommand("ctun.showReviews", () => showJobs().showReviews()),
@@ -150,6 +158,7 @@ export function activate(context: vscode.ExtensionContext): void {
     });
   });
   void data.start();
+  void skills.refresh();
 }
 
 /**
@@ -197,9 +206,12 @@ interface JobRowContext {
 }
 
 /** `configPath` makes every call use that config file instead of ctun's default. */
+function ctunPath(): string {
+  return vscode.workspace.getConfiguration("ctun").get<string>("path") || "ctun";
+}
+
 function createCtun(configPath?: string): Ctun {
-  const ctunPath = vscode.workspace.getConfiguration("ctun").get<string>("path") || "ctun";
-  return new Ctun(configPath === undefined ? [ctunPath] : [ctunPath, "--config", configPath]);
+  return new Ctun(configPath === undefined ? [ctunPath()] : [ctunPath(), "--config", configPath]);
 }
 
 function loginMethod(): LoginMethod {

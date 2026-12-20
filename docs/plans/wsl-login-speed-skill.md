@@ -188,6 +188,10 @@ shows "connected" 0.6 s after the login.
 A skill change reaches users with a ctun release, not before. That is on purpose: the
 skill describes the commands of that version.
 
+**Built 2026-12-20.** Two changes from the steps above: the latest version is kept per
+window, not on disk, and CI compares with `main`, so one bump per release is enough. With
+ctun 0.10 or older the row claims nothing, as their skill has no version.
+
 **Done when:** an old copy on either side shows the update, and **Update** clears it on both.
 
 ## Order

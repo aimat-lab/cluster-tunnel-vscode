@@ -21,4 +21,4 @@ Plan for the rest: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.
   - Every start asks ctun for everything again. Measured 2026-12-20: status 0.5 s, jobs of
     24h 1.6 s, projects of all time 2.3 s. VS Code's own start comes on top, not measured.
   - Fix: show the last known data at once, marked with its age, and refresh behind it.
-- [ ] **Show in the Setup view when the Claude skill is outdated** (part D).
+- [x] **Show in the Setup view when the Claude skill is outdated** (part D).

@@ -14,6 +14,9 @@ All notable changes to the ctun VS Code extension. The format follows
   asking ctun first.
 - A new or reloaded window shows the last known clusters, jobs and projects at once, with
   their age beside "Clusters", and refreshes them behind it.
+- The "Claude skill" row in the Setup view shows the skill's version and says when it is
+  older than your ctun; a notification offers the update once per version. On Windows it
+  covers the skill on Windows and in WSL, and one update brings both up to date.
 - On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
   file inside WSL, and the Setup view says when ctun still needs its setup there.
 

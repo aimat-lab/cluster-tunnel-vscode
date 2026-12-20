@@ -1,7 +1,9 @@
 import { CtunErrorKind, MINIMUM_CTUN_VERSION } from "./ctun";
 import type { LoginMethod } from "./login";
+import { isOutdated, SkillCopy } from "./skill";
+import { isOlder } from "./versions";
 
-/** `off`: an optional feature nobody set up; `broken`: needs fixing before it works; `plain`: a preference or a link, with no state to check. */
+/** `off`: an optional feature nobody set up; `broken`: needs a fix or an update; `plain`: a preference or a link, with no state to check. */
 export type SetupHealth = "ok" | "off" | "broken" | "checking" | "plain";
 
 /** What a click on a setup row does. */
@@ -27,8 +29,8 @@ export interface SetupInputs {
   ctunError: { kind: CtunErrorKind; message: string } | undefined;
   clusterCount: number;
   loginMethod: LoginMethod;
-  /** Whether ctun's skill is in the global Claude folder `skillDir`. */
-  skill: { installed: boolean; skillDir: string };
+  /** The installed copies of ctun's skill, undefined while unknown, and the version that belongs to this ctun. */
+  skill: { copies: SkillCopy[] | undefined; latest: string | undefined };
   /** One row per registered add-on. */
   addOnChecks: SetupCheck[];
 }
@@ -69,21 +71,6 @@ function ctunCheck({ ctunPath, ctunVersion, refreshed, ctunError }: SetupInputs)
   return { label: "ctun", health: "ok", description: ctunVersion ?? ctunPath, tooltip: ctunPath, fix };
 }
 
-/** Compares the release part only, so `0.9.0.dev1` counts as `0.9.0`; a version it can't read is never older. */
-function isOlder(version: string, minimum: string): boolean {
-  const release = (text: string) => /^(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const [have, need] = [release(version), release(minimum)];
-  if (!have || !need) {
-    return false;
-  }
-  for (let index = 0; index < need.length; index++) {
-    if (have[index] !== need[index]) {
-      return have[index] < need[index];
-    }
-  }
-  return false;
-}
-
 function clustersCheck({ refreshed, ctunError, clusterCount }: SetupInputs): SetupCheck {
   const fix: SetupFix = { kind: "command", command: "ctun.openConfig" };
   if (!refreshed || ctunError) {
@@ -105,13 +92,37 @@ function loginMethodCheck({ loginMethod }: SetupInputs): SetupCheck {
   };
 }
 
-/** The skill is optional: ctun works without Claude Code, so a missing one is grey, not amber. */
-function skillCheck({ installed, skillDir }: SetupInputs["skill"]): SetupCheck {
+/** One row while every copy is in the same state, else one child per system. */
+function skillCheck({ copies, latest }: SetupInputs["skill"]): SetupCheck {
+  const label = "Claude skill";
+  const fix: SetupFix = { kind: "command", command: "ctun.installSkill" };
+  if (copies === undefined) {
+    return { label, health: "checking", description: "checking…", fix };
+  }
+  const rows = copies.map((copy) => ({ label: copy.system, ...skillState(copy, latest), tooltip: copy.skillDir, fix }));
+  const tooltip = copies.map((copy) => copy.skillDir).join("\n");
+  if (rows.every((row) => row.description === rows[0].description)) {
+    return { ...rows[0], label, tooltip };
+  }
+  const outdated = rows.some((row) => row.health === "broken");
   return {
-    label: "Claude skill",
-    health: installed ? "ok" : "off",
-    description: installed ? "installed" : "not installed",
-    tooltip: skillDir,
-    fix: { kind: "command", command: "ctun.installSkill" },
+    label,
+    health: outdated ? "broken" : "ok",
+    description: outdated ? `update to ${latest}` : `differs between ${copies.map((copy) => copy.system).join(" and ")}`,
+    tooltip,
+    fix,
+    children: rows,
   };
+}
+
+/** The skill is optional: ctun works without Claude Code, so a missing one is grey, not amber. */
+function skillState(copy: SkillCopy, latest: string | undefined): Pick<SetupCheck, "health" | "description"> {
+  if (!copy.installed) {
+    return { health: "off", description: "not installed" };
+  }
+  if (isOutdated(copy, latest)) {
+    return { health: "broken", description: `${copy.version ?? "no version"}, update to ${latest}` };
+  }
+  const version = copy.version ?? "installed";
+  return { health: "ok", description: latest === undefined ? version : `${version}, up to date` };
 }

@@ -9,9 +9,14 @@
     `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` and shows `?`. Show the code instead.
   - Test: a launcher that prints more than 1 MiB of valid JSON must parse.
 
-Plan for the next four: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.md).
+Plan for the rest: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.md).
 
 - [ ] **Run ctun only in WSL on Windows**, with one config (part A).
 - [x] **One login form instead of three input boxes** (part B).
 - [ ] **Make login, response times and overall responsiveness much better** (part C).
+- [ ] **Show something at once when a window reloads** (part C, "Everything else", step 3).
+  - Symptom: after a window reload the extension takes too long to be usable.
+  - Every start asks ctun for everything again. Measured 2026-12-20: status 0.5 s, jobs of
+    24h 1.6 s, projects of all time 2.3 s. VS Code's own start comes on top, not measured.
+  - Fix: show the last known data at once, marked with its age, and refresh behind it.
 - [ ] **Show in the Setup view when the Claude skill is outdated** (part D).

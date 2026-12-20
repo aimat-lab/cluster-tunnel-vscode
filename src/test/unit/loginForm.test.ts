@@ -1,20 +1,15 @@
 import * as assert from "assert";
 import { test } from "node:test";
-import { ClusterInfo } from "../../ctun";
+import { LoginNeeds } from "../../ctun";
 import { errorText, loginForm, toCredentials } from "../../loginForm";
 
-const INFO: ClusterInfo = {
-  cluster: "haicore",
-  requires_otp: true,
-  requires_password: true,
-  budget: { unit: "jobh", session_limit: 100 },
-};
+const NEEDS: LoginNeeds = { requires_otp: true, requires_password: true, budget_unit: "jobh", session_limit: 100 };
 
 test("the form starts with the configured budget, or the one the login asked for", () => {
-  assert.strictEqual(loginForm(INFO).budgetLimit, 100);
-  assert.strictEqual(loginForm(INFO, 20).budgetLimit, 20);
-  assert.strictEqual(loginForm(INFO, null).budgetLimit, null);
-  assert.strictEqual(loginForm(INFO, -1).budgetLimit, null);
+  assert.strictEqual(loginForm("haicore", NEEDS).budgetLimit, 100);
+  assert.strictEqual(loginForm("haicore", NEEDS, 20).budgetLimit, 20);
+  assert.strictEqual(loginForm("haicore", NEEDS, null).budgetLimit, null);
+  assert.strictEqual(loginForm("haicore", NEEDS, -1).budgetLimit, null);
 });
 
 test("an empty budget is no limit, not ctun's configured one", () => {

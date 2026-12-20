@@ -143,8 +143,22 @@ only if the numbers justify it.
 Not now: a permanent background ctun. It would save only the 0.2 s start-up per call and
 adds a process to supervise. Reconsider it if the targets are missed.
 
-**Targets (open):** status under 0.5 s; jobs under 2 s; login overhead besides the
-handshake under 0.5 s.
+**Built 2026-12-20**, except for the handshake measurement. Step 2 is not needed: the time
+went into a program start per job on the login node, not into the number of calls.
+
+| Call, two live clusters | Before | After |
+| --- | --- | --- |
+| `jobs`, 24 h | 0.9 s | 0.6 s |
+| `jobs`, 7 days (1000 jobs) | 4.4 s | 1.0 s |
+| `jobs`, 30 days (2700 jobs) | 8.4 s | 2.5 s |
+| `projects list` | 1.9 s | 0.4 s |
+
+Measured inside WSL; from Windows, add about 0.3 s. In a test VS Code with a fake ctun that
+takes 0.5 s per call, the login window opens after 0.3 s instead of 0.8 s, and the card
+shows "connected" 0.6 s after the login.
+
+**Targets:** status under 0.5 s; jobs under 2 s; login overhead besides the handshake under
+0.5 s.
 
 ## D. Show when the skill is outdated
 

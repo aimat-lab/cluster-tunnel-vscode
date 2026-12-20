@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import type { ClusterData } from "./clusterData";
-import { Ctun, CtunError, RunOptions } from "./ctun";
+import { Ctun, CtunError, LoginNeeds, RunOptions } from "./ctun";
 import type { LoginOutcome } from "./loginBridge";
 import { errorText, LoginForm, loginForm } from "./loginForm";
 import type { LoginAttempt, LoginWindow } from "./loginWindow";
@@ -8,8 +8,6 @@ import type { Monitor } from "./windowBounds";
 
 /** ctun's own window waits for a human inside the call, so allow far more than a normal call. */
 const LOGIN_TIMEOUT_MS = 10 * 60_000;
-const LIVE_POLL_INTERVAL_MS = 2_000;
-const LIVE_POLL_ATTEMPTS = 15;
 
 type LoginFailure = Extract<LoginOutcome, { status: "failed" }>;
 
@@ -23,6 +21,8 @@ export interface LoginServices {
 }
 
 export interface LoginOptions {
+  /** What the form asks for, if known; otherwise ctun is asked first, which delays the window. */
+  needs?: LoginNeeds;
   /** Replaces the configured limit as the form's budget. */
   sessionLimit?: number | null;
   /** A `Date.now()` time that ends the login and closes its window. */
@@ -31,7 +31,7 @@ export interface LoginOptions {
   monitor?: Monitor;
 }
 
-/** Logs in to `cluster` and waits until its tunnel is live. */
+/** Logs in to `cluster`; the views refresh behind the returned outcome. */
 export async function logIn(
   services: LoginServices,
   cluster: string,
@@ -46,7 +46,7 @@ export async function logIn(
     void vscode.window.showInformationMessage(`ctun: ${cluster} connected.`);
   }
   if (outcome.status !== "cancelled") {
-    await services.data.refreshWithProjects();
+    void services.data.refreshAfterLogin(cluster);
   }
   return outcome;
 }
@@ -54,11 +54,11 @@ export async function logIn(
 async function logInWithForm(
   { ctun, data, loginWindow }: LoginServices,
   cluster: string,
-  { sessionLimit, deadline, monitor }: LoginOptions,
+  { needs, sessionLimit, deadline, monitor }: LoginOptions,
 ): Promise<LoginOutcome> {
   let form: LoginForm;
   try {
-    form = loginForm(await ctun.info(cluster), sessionLimit);
+    form = loginForm(cluster, needs ?? (await ctun.loginNeeds(cluster)), sessionLimit);
   } catch (error) {
     return showFailure(cluster, failureOf(error));
   }
@@ -76,7 +76,7 @@ async function logInWithCtunWindow({ ctun, data }: LoginServices, cluster: strin
   return outcome.status === "failed" ? showFailure(cluster, outcome) : outcome;
 }
 
-/** Runs one `ctun login`; the cluster shows as logging in meanwhile. */
+/** Runs one `ctun login`, which succeeds only with a live tunnel. After a success the cluster still shows as logging in. */
 async function attempt(
   data: ClusterData,
   ctun: Ctun,
@@ -88,13 +88,11 @@ async function attempt(
   data.notify();
   try {
     await ctun.run(["-t", cluster, "login", ...loginArgs], options);
-    const live = await waitUntilLive(ctun, cluster);
-    return live ? { status: "live" } : { status: "failed", message: `The login finished, but ${cluster} is not live.` };
+    return { status: "live" };
   } catch (error) {
-    return failureOf(error);
-  } finally {
     data.loggingIn.delete(cluster);
     data.notify();
+    return failureOf(error);
   }
 }
 
@@ -105,17 +103,6 @@ export async function logOut(ctun: Ctun, data: ClusterData, cluster: string): Pr
     showCtunError(`Logout from ${cluster} failed`, error);
   }
   await data.refreshWithProjects();
-}
-
-async function waitUntilLive(ctun: Ctun, cluster: string): Promise<boolean> {
-  for (let attempt = 0; attempt < LIVE_POLL_ATTEMPTS; attempt++) {
-    const [status] = await ctun.status(cluster);
-    if (status?.live) {
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, LIVE_POLL_INTERVAL_MS));
-  }
-  return false;
 }
 
 /** The outcome of a login that threw a `CtunError`; rethrows anything else, as that is a bug. */

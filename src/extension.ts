@@ -131,7 +131,10 @@ export function activate(context: vscode.ExtensionContext): void {
       showJobs();
     }),
     vscode.commands.registerCommand("ctun.login", (cluster: string, monitor?: Monitor) =>
-      logIn({ ctun: createCtun(), data, loginWindow }, cluster, loginMethod(), { monitor }),
+      logIn({ ctun: createCtun(), data, loginWindow }, cluster, loginMethod(), {
+        needs: data.statuses.find((status) => status.cluster === cluster)?.login,
+        monitor,
+      }),
     ),
     vscode.commands.registerCommand("ctun.logout", (cluster: string) => logOut(createCtun(), data, cluster)),
   );

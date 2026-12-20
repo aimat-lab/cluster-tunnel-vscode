@@ -11,9 +11,11 @@
 
 Plan for the rest: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.md).
 
-- [ ] **Run ctun only in WSL on Windows**, with one config (part A).
+- [x] **Run ctun only in WSL on Windows**, with one config (part A).
 - [x] **One login form instead of three input boxes** (part B).
-- [ ] **Make login, response times and overall responsiveness much better** (part C).
+- [x] **Make login, response times and overall responsiveness much better** (part C).
+- [ ] **Measure the ssh handshake** in a login to each cluster (part C). If it is the slowest
+  part, start ssh when the login window opens.
 - [x] **Show something at once when a window reloads** (part C, "Everything else", step 3).
   - Symptom: after a window reload the extension takes too long to be usable.
   - Every start asks ctun for everything again. Measured 2026-12-20: status 0.5 s, jobs of

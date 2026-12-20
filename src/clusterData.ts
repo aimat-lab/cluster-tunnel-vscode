@@ -31,7 +31,7 @@ export class ClusterData implements vscode.Disposable {
   isFromLastWindow = false;
   /** The finished-jobs window passed to `ctun jobs list --since`. */
   since: string = DEFAULT_FILTERS.since;
-  /** Clusters a `ctun login` runs for. */
+  /** Clusters a `ctun login` runs for, or just finished for while their new status is on its way. */
   readonly loggingIn = new Set<string>();
 
   private readonly changed = new vscode.EventEmitter<void>();
@@ -75,6 +75,16 @@ export class ClusterData implements vscode.Disposable {
     this.projectsWanted = true;
     this.jobsWanted = true;
     await this.refresh();
+  }
+
+  /** Refreshes everything; `cluster` stops showing as logging in as soon as its new status is there. */
+  async refreshAfterLogin(cluster: string): Promise<void> {
+    try {
+      await this.refreshWithProjects();
+    } finally {
+      this.loggingIn.delete(cluster);
+      this.changed.fire();
+    }
   }
 
   /** Switches to the window `since` and loads its jobs; waits for a running refresh first. */
@@ -147,6 +157,11 @@ export class ClusterData implements vscode.Disposable {
   private async loadStatuses(ctun: Ctun): Promise<void> {
     const overview = await ctun.status();
     this.statuses = overview.map((status) => this.withLastMeasurement(status));
+    for (const { cluster, live } of overview) {
+      if (live) {
+        this.loggingIn.delete(cluster);
+      }
+    }
     this.changed.fire();
     const isGuardedAndLive = (status: ClusterStatus) => status.live && status.limit !== null;
     this.statuses = await Promise.all(

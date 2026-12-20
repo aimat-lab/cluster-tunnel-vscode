@@ -1,4 +1,4 @@
-import type { ClusterInfo } from "./ctun";
+import type { LoginNeeds } from "./ctun";
 
 /** What the login form shows; a field the cluster doesn't need is left out. */
 export interface LoginForm {
@@ -28,12 +28,12 @@ export interface Credentials {
 const NO_LIMIT = -1;
 
 /** `sessionLimit` replaces the configured limit; like in ctun, a negative one is no limit. */
-export function loginForm(info: ClusterInfo, sessionLimit: number | null = info.budget.session_limit): LoginForm {
+export function loginForm(cluster: string, needs: LoginNeeds, sessionLimit: number | null = needs.session_limit): LoginForm {
   return {
-    cluster: info.cluster,
-    requiresOtp: info.requires_otp,
-    requiresPassword: info.requires_password,
-    budgetUnit: info.budget.unit,
+    cluster,
+    requiresOtp: needs.requires_otp,
+    requiresPassword: needs.requires_password,
+    budgetUnit: needs.budget_unit,
     budgetLimit: sessionLimit !== null && sessionLimit < 0 ? null : sessionLimit,
   };
 }

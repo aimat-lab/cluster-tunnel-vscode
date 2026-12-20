@@ -9,8 +9,19 @@ export interface ClusterStatus {
   limit: number | null;
   unit: string | null;
   commands: { count: number; last_epoch: number | null };
+  /** Absent from older ctun. */
+  login?: LoginNeeds;
   used: number | null;
   used_error: string | null;
+}
+
+/** What a login to a cluster asks for. */
+export interface LoginNeeds {
+  requires_otp: boolean;
+  requires_password: boolean;
+  budget_unit: string;
+  /** The configured budget of a session; null is no limit. */
+  session_limit: number | null;
 }
 
 /** The record ctun keeps on the cluster for a job; `ctun jobs edit` changes its project and note, never its facts. */
@@ -133,8 +144,7 @@ export interface CommandLog {
 }
 
 /** The parts of `ctun -t X info --json` the extension uses. */
-export interface ClusterInfo {
-  cluster: string;
+interface ClusterInfo {
   requires_otp: boolean;
   requires_password: boolean;
   budget: { unit: string; session_limit: number | null };
@@ -241,8 +251,9 @@ export class Ctun {
     return (await this.run(["--version"])).trim();
   }
 
-  info(cluster: string): Promise<ClusterInfo> {
-    return this.json<ClusterInfo>([...target(cluster), "info", "--json"]);
+  async loginNeeds(cluster: string): Promise<LoginNeeds> {
+    const { requires_otp, requires_password, budget } = await this.json<ClusterInfo>([...target(cluster), "info", "--json"]);
+    return { requires_otp, requires_password, budget_unit: budget.unit, session_limit: budget.session_limit };
   }
 
   /** Runs ctun with `args` and returns its stdout; throws a `CtunError` on failure. */

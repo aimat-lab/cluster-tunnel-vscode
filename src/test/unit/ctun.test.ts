@@ -64,6 +64,11 @@ test("rejects malformed JSON", async () => {
   await assert.rejects(fakeCtun("garbage").status(), { kind: "malformed_json" });
 });
 
+test("reads a job list far above Node's default limit of 1 MiB", async () => {
+  const report: unknown = await fakeCtun("large-json").jobs("30d");
+  assert.strictEqual((report as string[]).length, 5000);
+});
+
 test("kills ctun after the timeout", async () => {
   await assert.rejects(fakeCtun("hang", 300).status(), { kind: "timeout" });
 });

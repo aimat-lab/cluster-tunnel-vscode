@@ -15,6 +15,7 @@ All notable changes to the ctun VS Code extension. The format follows
 ### Fixed
 
 - An empty budget now means no limit, as the login says. It used the limit in ctun's config.
+- Long job lists load: above 1 MiB, about 900 jobs, they failed with `exit ?`.
 
 ## [0.2.0] - 2026-11-23
 

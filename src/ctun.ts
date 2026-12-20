@@ -175,6 +175,9 @@ export const DEFAULT_TIMEOUT_MS = 60_000;
 /** `jobs edit` and `projects rename` read, check and write each job's record over SSH: a few round trips per job. */
 const EDIT_TIMEOUT_PER_JOB_MS = 10_000;
 
+/** Node stops a program whose output passes its limit, by default 1 MiB: about 900 jobs. */
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 export interface RunOptions {
   timeoutMs?: number;
   /** Written to ctun's stdin: the only way a secret may reach ctun. */
@@ -250,7 +253,7 @@ export class Ctun {
       const child = execFile(
         file,
         [...launcherArgs, ...args],
-        { encoding: "utf8", timeout: timeoutMs, windowsHide: true },
+        { encoding: "utf8", timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, windowsHide: true },
         (error, stdout, stderr) => {
           if (!error) {
             resolve(stdout);
@@ -290,7 +293,6 @@ function toCtunError(
   if (error.killed) {
     return new CtunError("timeout", `${command} timed out after ${timeoutMs / 1000} s`, stderr);
   }
-  const exitCode = typeof error.code === "number" ? error.code : undefined;
-  const kind = (exitCode !== undefined && EXIT_CODE_KINDS[exitCode]) || "failed";
-  return new CtunError(kind, `${command} failed (exit ${exitCode ?? "?"}): ${stderr.trim()}`, stderr);
+  const kind = (typeof error.code === "number" && EXIT_CODE_KINDS[error.code]) || "failed";
+  return new CtunError(kind, `${command} failed (exit ${error.code ?? "?"}): ${stderr.trim()}`, stderr);
 }

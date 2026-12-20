@@ -13,6 +13,9 @@ if (behaviour === "echo-args") {
 } else if (behaviour.startsWith("exit:")) {
   console.error("ctun-error: some_marker");
   process.exit(Number(behaviour.slice("exit:".length)));
+} else if (behaviour === "large-json") {
+  const job = "x".repeat(1000);
+  console.log(JSON.stringify(Array(5000).fill(job)));
 } else if (behaviour === "garbage") {
   console.log("not json {");
 } else if (behaviour === "hang") {

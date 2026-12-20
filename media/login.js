@@ -33,7 +33,7 @@
   function render(form) {
     const node = /** @type {HTMLFormElement} */ (el("form"));
     node.append(el("h1", "", `Log in to ${form.cluster}`));
-    if (form.requiresOtp) node.append(...field("otp", "OTP code", "password", ""));
+    if (form.requiresOtp) node.append(...field("otp", "OTP code", "text", ""));
     if (form.requiresPassword) node.append(...field("password", "Password", "password", ""));
     node.append(...field("budget", `Budget (${form.budgetUnit})`, "number", form.budgetLimit ?? ""));
     const budget = input("budget", node);

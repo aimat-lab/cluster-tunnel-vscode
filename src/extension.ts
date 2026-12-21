@@ -16,7 +16,7 @@ import { LoginMethod, logIn, logOut } from "./login";
 import { LoginWindow } from "./loginWindow";
 import { LastDataFile } from "./lastData";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
-import { openablePath } from "./wslPath";
+import { openablePath } from "./wsl";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
 import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
 import { askRenamedProject, ProjectRenameServices, renameProject } from "./projectRename";

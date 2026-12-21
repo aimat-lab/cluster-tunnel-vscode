@@ -76,7 +76,7 @@ async function installWithProgress(ctun: Ctun, skills: SkillStatus): Promise<boo
     const folders = await skills.skillFolders();
     const ref = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Installing the cluster-tunnel skill…" },
-      async () => installSkill(folders.map(({ skillDir }) => skillDir), await ctun.version()),
+      async () => installSkill(folders, await ctun.version()),
     );
     const systems = folders.map(({ system }) => system).join(" and ");
     void vscode.window.showInformationMessage(`Installed the cluster-tunnel skill (${ref}) on ${systems}. New Claude Code sessions load it.`);

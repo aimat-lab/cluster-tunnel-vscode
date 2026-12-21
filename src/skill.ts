@@ -2,7 +2,7 @@ import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
 import { isOlder } from "./versions";
-import { wslClaudeDir } from "./wslPath";
+import { readFileInWsl, writeFileInWsl, wslClaudeDir } from "./wsl";
 
 /** ctun's agent skill on GitHub; its README has the install steps. */
 export const SKILL_DOCS_URL = "https://github.com/aimat-lab/cluster-tunnel/tree/main/skill";
@@ -30,6 +30,8 @@ export interface SkillFolder {
   /** Windows, WSL, Linux or macOS. */
   system: string;
   skillDir: string;
+  /** True when `skillDir` is a path in WSL, which Windows programs can't open as it is. */
+  inWsl?: boolean;
 }
 
 /** What is in a `SkillFolder`. */
@@ -43,21 +45,34 @@ const SYSTEM_NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: "Windows
 
 /** This system's skill folder and, on Windows, the one in WSL if Claude Code is used there. */
 export async function findSkillFolders(): Promise<SkillFolder[]> {
-  const folders = [{ system: SYSTEM_NAMES[process.platform] ?? "Linux", skillDir: globalSkillDir() }];
+  const folders: SkillFolder[] = [{ system: SYSTEM_NAMES[process.platform] ?? "Linux", skillDir: globalSkillDir() }];
   const inWsl = process.platform === "win32" ? await wslClaudeDir() : undefined;
   if (inWsl !== undefined) {
-    folders.push({ system: "WSL", skillDir: path.join(inWsl, "skills", SKILL_NAME) });
+    folders.push({ system: "WSL", skillDir: path.posix.join(inWsl, "skills", SKILL_NAME), inWsl: true });
   }
   return folders;
 }
 
 export async function readSkillCopy(folder: SkillFolder): Promise<SkillCopy> {
   try {
-    const entry = await fs.readFile(path.join(folder.skillDir, SKILL_ENTRY), "utf8");
+    const entry = await readSkillFile(folder, SKILL_ENTRY);
     return { ...folder, installed: true, version: skillVersion(entry) };
   } catch {
     return { ...folder, installed: false };
   }
+}
+
+async function readSkillFile({ skillDir, inWsl }: SkillFolder, name: string): Promise<string> {
+  return inWsl ? readFileInWsl(path.posix.join(skillDir, name)) : fs.readFile(path.join(skillDir, name), "utf8");
+}
+
+async function writeSkillFile({ skillDir, inWsl }: SkillFolder, name: string, text: string): Promise<void> {
+  if (inWsl) {
+    await writeFileInWsl(path.posix.join(skillDir, name), text);
+    return;
+  }
+  await fs.mkdir(skillDir, { recursive: true });
+  await fs.writeFile(path.join(skillDir, name), text, "utf8");
 }
 
 /** `metadata.version` in the front matter of `SKILL.md`. */
@@ -128,10 +143,10 @@ export async function isSkillInstalled(skillDir: string): Promise<boolean> {
 }
 
 /**
- * Downloads ctun's `skill/` at the tag of `ctunVersion` into each of `skillDirs`, or from `main`
+ * Downloads ctun's `skill/` at the tag of `ctunVersion` into each of `folders`, or from `main`
  * when that tag does not exist (a development install). Returns the ref it used.
  */
-export async function installSkill(skillDirs: readonly string[], ctunVersion: string, fetchFn: FetchLike = fetch as unknown as FetchLike): Promise<string> {
+export async function installSkill(folders: readonly SkillFolder[], ctunVersion: string, fetchFn: FetchLike = fetch as unknown as FetchLike): Promise<string> {
   const tag = `v${ctunVersion}`;
   let ref = tag;
   let files = await listSkillFiles(ref, fetchFn);
@@ -143,10 +158,9 @@ export async function installSkill(skillDirs: readonly string[], ctunVersion: st
     throw new Error(`no skill files at ${tag} or main`);
   }
   const contents = await Promise.all(files.map((file) => download(file, fetchFn)));
-  for (const skillDir of skillDirs) {
-    await fs.mkdir(skillDir, { recursive: true });
+  for (const folder of folders) {
     for (const { name, text } of contents) {
-      await fs.writeFile(path.join(skillDir, name), text, "utf8");
+      await writeSkillFile(folder, name, text);
     }
   }
   return ref;

@@ -143,8 +143,9 @@ only if the numbers justify it.
 Not now: a permanent background ctun. It would save only the 0.2 s start-up per call and
 adds a process to supervise. Reconsider it if the targets are missed.
 
-**Built 2026-12-20**, except for the handshake measurement. Step 2 is not needed: the time
-went into a program start per job on the login node, not into the number of calls.
+**Built 2026-12-20**; the handshake was measured on 2026-12-21 (below). Step 2 is not
+needed: the time went into a program start per job on the login node, not into the number
+of calls.
 
 | Call, two live clusters | Before | After |
 | --- | --- | --- |
@@ -159,6 +160,22 @@ shows "connected" 0.6 s after the login.
 
 **Targets:** status under 0.5 s; jobs under 2 s; login overhead besides the handshake under
 0.5 s.
+
+**Handshake, measured 2026-12-21.** An early ssh start saves only the time from ssh start to
+the first prompt. The measurement ran a fresh ssh from WSL with the master's options, three
+times per cluster, and stopped at the first prompt without an answer:
+
+| Cluster | ssh start to first prompt | TCP connect |
+| --- | --- | --- |
+| justus2 | 0.27 s | 0.03 s |
+| haicore | 0.27 to 0.32 s | 0.03 s |
+| bwuni3 | 0.39 to 0.41 s | 0.03 s |
+| kcist | no prompt: key login, 0.49 s in total | 0.03 s |
+
+Not measured: the time from the submitted answers to a live master. An early start can't
+save that part. **Decision: ssh does not start early.** At most it saves 0.4 s, about as
+much as the other login overhead. It costs a new ctun command and a limit on idle
+connections, and on kcist it saves nothing.
 
 ## D. Show when the skill is outdated
 

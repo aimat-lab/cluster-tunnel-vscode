@@ -4,15 +4,12 @@ import { DetailLine, JobRef, jobRefs } from "./addOns";
 import type { ClusterData } from "./clusterData";
 import { ColumnLayout, ColumnLayoutStore, DEFAULT_COLUMN_LAYOUT, moveColumn, setColumnWidth, toggleColumn } from "./columnLayout";
 import { Ctun, CtunError, JobEdit } from "./ctun";
+import { ALL_CLUSTERS, DEFAULT_FILTERS, effectiveSince, JobsFilters } from "./jobsFilters";
 import {
-  ALL_CLUSTERS,
   buildJobsTable,
   ChangesState,
   ColumnId,
-  DEFAULT_FILTERS,
   DEFAULT_SORT,
-  effectiveSince,
-  JobsFilters,
   JobsSort,
   JobsTableModel,
   projectLabel,
@@ -45,6 +42,8 @@ export interface JobsPanelServices {
 /** Messages the webview sends; it never gets data any other way than `postMessage`. */
 type WebviewMessage =
   | { type: "ready" }
+  | { type: "toggleFilters" }
+  | { type: "showAllProjects" }
   | { type: "toggle"; group: StateGroupId }
   | { type: "pickCluster"; cluster: string }
   | { type: "toggleProject"; project: string }
@@ -71,6 +70,8 @@ export class JobsPanel {
   private static current: JobsPanel | undefined;
 
   private filters: JobsFilters = DEFAULT_FILTERS;
+  /** Kept while the tab is open. */
+  private filtersOpen = false;
   private readonly expanded = new Set<string>();
   private readonly selected = new Set<string>();
   /** The row a Shift-click selects from: the last one clicked or Ctrl-clicked. */
@@ -146,6 +147,13 @@ export class JobsPanel {
     switch (message.type) {
       case "ready":
         this.post();
+        return;
+      case "toggleFilters":
+        this.filtersOpen = !this.filtersOpen;
+        this.post();
+        return;
+      case "showAllProjects":
+        await this.services.hiddenProjects.showAll();
         return;
       case "toggle":
         this.setFilters({
@@ -458,6 +466,7 @@ export class JobsPanel {
       loggingIn,
       filters: this.filters,
       updatedAt,
+      filtersOpen: this.filtersOpen,
       expanded: this.expanded,
       selected: this.selected,
       extras: this.extras,

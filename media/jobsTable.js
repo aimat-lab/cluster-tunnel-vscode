@@ -72,7 +72,6 @@
   /** 16 px stroke icons, drawn in the text color. */
   const ICON_PATHS = {
     refresh: "M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5",
-    columns: "M2.5 3.5h11v9h-11zM6.2 3.5v9M9.8 3.5v9",
     chevron: "M6 4l4 4-4 4",
     completed: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM5.3 8.2l1.9 1.9 3.6-3.8",
     failed: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4",
@@ -103,72 +102,70 @@
     return node;
   }
 
-  function select(id, label, options, onChange) {
-    const wrapper = el("span", "select-group");
-    if (label) {
-      const labelNode = el("label", "select-label", label);
-      labelNode.htmlFor = id;
-      wrapper.append(labelNode);
-    }
-    const node = el("select", "select");
-    node.id = id;
-    node.dataset.key = id;
-    if (!label) node.setAttribute("aria-label", options.find((option) => option.selected)?.label ?? id);
-    for (const option of options) {
-      const optionNode = el("option", "", option.label);
-      optionNode.value = option.value;
-      optionNode.selected = option.selected;
-      node.append(optionNode);
-    }
-    node.addEventListener("change", () => onChange(node.value));
-    wrapper.append(node);
-    return wrapper;
-  }
-
-  /** One row: the title, the state toggles, the window, the cluster, then the time and the actions. */
+  /** One row: the button that opens the filters, what they show now, the time and Refresh; the open filters below it. */
   function toolbar(refreshing) {
     const bar = el("div", "toolbar");
-    bar.append(el("h1", "", "Cluster jobs"));
+    const row = el("div", "toolbar-row");
+    const toggle = button("filter-toggle", undefined, { type: "toggleFilters" });
+    toggle.setAttribute("aria-expanded", String(model.filtersOpen));
+    toggle.append(icon("chevron", "chevron"), el("span", "", "Filter"));
+    const summary = el("span", "filter-summary", model.filterSummary.join(" · "));
+    summary.title = summary.textContent;
+    row.append(toggle, summary);
+    if (model.canShowAllProjects) row.append(button("link-button", "Show all projects", { type: "showAllProjects" }));
 
-    const toggles = el("div", "toggles");
-    toggles.setAttribute("role", "group");
-    toggles.setAttribute("aria-label", "Which jobs to show");
-    for (const toggle of model.toggles) {
-      const node = button(`toggle group-${toggle.id}`, "", { type: "toggle", group: toggle.id }, toggle.pressed);
-      node.append(el("span", "dot"), el("span", "", toggle.label), el("span", "count", String(toggle.count)));
-      toggles.append(node);
-    }
-    bar.append(toggles, el("span", "separator"));
-    bar.append(
-      select(
-        "since",
-        "Ended in",
-        model.sinceOptions.map((option) => ({ ...option, selected: option.value === model.since })),
-        (since) => vscode.postMessage({ type: "pickSince", since }),
-      ),
-      select(
-        "cluster",
-        undefined,
-        model.chips.map((chip) => ({ value: chip.id, label: chip.label, selected: chip.pressed })),
-        (cluster) => vscode.postMessage({ type: "pickCluster", cluster }),
-      ),
-    );
-
-    bar.append(el("span", "spacer"));
-    bar.append(el("span", "muted updated", model.updatedText));
-    const columns = iconButton("columns", "Columns");
-    columns.setAttribute("aria-haspopup", "true");
-    columns.setAttribute("aria-expanded", String(columnMenuAt !== undefined));
-    columns.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const box = columns.getBoundingClientRect();
-      toggleColumnMenu({ x: box.right, y: box.bottom + 4, alignRight: true });
-    });
     const refresh = iconButton("refresh", refreshing ? "Refreshing…" : "Refresh", { type: "refresh" });
     refresh.disabled = refreshing;
     if (refreshing) refresh.classList.add("spinning");
-    bar.append(columns, refresh);
+    row.append(el("span", "spacer"), el("span", "muted updated", model.updatedText), refresh);
+    bar.append(row);
+    if (model.filtersOpen) bar.append(filterPanel());
     return bar;
+  }
+
+  function filterPanel() {
+    const states = model.toggles.map((toggle) => {
+      const node = chip("", { type: "toggle", group: toggle.id }, toggle.pressed);
+      node.classList.add(`group-${toggle.id}`);
+      node.append(el("span", "dot"), el("span", "", toggle.label), el("span", "count", String(toggle.count)));
+      return node;
+    });
+    const windows = model.sinceChoices.map((choice) => ({ ...choice, message: { type: "pickSince", since: choice.value } }));
+    const clusters = model.chips.map((cluster) => ({ ...cluster, message: { type: "pickCluster", cluster: cluster.id } }));
+    // The pinned column is always shown, so there is nothing to pick.
+    const columns = model.columnMenu
+      .filter((column) => !column.pinned)
+      .map((column) => chip(column.label, { type: "toggleColumn", column: column.id }, column.shown));
+
+    const panel = el("div", "filter-panel");
+    panel.append(
+      ...filterGroup("Status", states),
+      ...filterGroup("Finished", [segments(windows)]),
+      ...filterGroup("Cluster", [segments(clusters)]),
+      ...filterGroup("Columns", [...columns, button("link-button", "Reset", { type: "resetColumns" })]),
+    );
+    return panel;
+  }
+
+  /** A line of the filter panel: its name and its controls. */
+  function filterGroup(name, controls) {
+    const group = el("div", "filter-controls");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", name);
+    group.append(...controls);
+    return [el("span", "filter-name", name), group];
+  }
+
+  /** A pill that switches one thing on or off. */
+  function chip(text, message, pressed) {
+    return button("chip", text, message, pressed);
+  }
+
+  /** Joined buttons of which one is picked. */
+  function segments(choices) {
+    const node = el("div", "segments");
+    for (const choice of choices) node.append(button("segment", choice.label, choice.message, choice.pressed));
+    return node;
   }
 
   /** The grid's column tracks: px for each column, the rest for Note, or for an empty last track when Note is hidden. */
@@ -239,7 +236,7 @@
     acceptColumnDrops(header, column);
     header.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      toggleColumnMenu({ x: event.clientX, y: event.clientY, alignRight: false });
+      toggleColumnMenu({ x: event.clientX, y: event.clientY });
     });
     return header;
   }
@@ -288,14 +285,12 @@
 
   function renderColumnMenu() {
     document.querySelector(".column-menu")?.remove();
-    app.querySelector('[aria-label="Columns"]')?.setAttribute("aria-expanded", String(columnMenuAt !== undefined));
     if (!columnMenuAt || !model) return;
     const menu = el("div", "column-menu");
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", "Shown columns");
     menu.style.top = `${columnMenuAt.y}px`;
-    if (columnMenuAt.alignRight) menu.style.right = `${window.innerWidth - columnMenuAt.x}px`;
-    else menu.style.left = `${columnMenuAt.x}px`;
+    menu.style.left = `${columnMenuAt.x}px`;
     menu.append(el("div", "menu-title", "Shown columns"));
     for (const column of model.columnMenu) {
       const item = el("label", column.pinned ? "menu-item pinned" : "menu-item");
@@ -911,10 +906,11 @@
       }
     }
     builtRows = built;
-    if (model.showEmpty) rows.push(fullWidthRow("empty", el("span", "", "No jobs match these filters.")));
+    if (model.bodyNote) rows.push(fullWidthRow("empty", el("span", "", model.bodyNote)));
     for (const error of model.errors) {
       rows.push(fullWidthRow("notice error", el("span", "", `${error.cluster}: ${error.message}`)));
     }
+    if (model.olderJobs) rows.push(olderJobsRow(model.olderJobs));
     for (const locked of model.lockedClusters) {
       const text = el("span", "");
       text.append(el("strong", "", locked.cluster), " has no tunnel. Its jobs are not shown.");
@@ -935,6 +931,13 @@
       if (node === cursor) cursor = cursor.nextElementSibling;
       else parent.insertBefore(node, cursor);
     }
+  }
+
+  /** Says from when on the list goes, with a button for each longer window. */
+  function olderJobsRow(olderJobs) {
+    const buttons = el("span", "");
+    for (const longer of olderJobs.windows) buttons.append(button("link-button", longer.label, { type: "pickSince", since: longer.since }));
+    return fullWidthRow("older", el("span", "", olderJobs.text), buttons);
   }
 
   /** A box the drag fades and swaps, around `content`. */

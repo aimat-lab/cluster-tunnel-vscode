@@ -42,8 +42,9 @@ agent or terminal opens the same one.
 
 ### All your jobs in one table
 
-Jobs from every connected cluster, grouped by project, filtered by state, time
-and cluster. Click a job to see the agent's note, the commit it ran, and the
+Jobs from every connected cluster, grouped by project. **Filter** opens the
+filters for state, time, cluster and columns; the line beside it says what the
+table shows. Click a job to see the agent's note, the commit it ran, and the
 commits since the previous run of the same job.
 
 ![Cluster jobs table with project bands and an open job](docs/images/jobs-table.png)

@@ -5,17 +5,15 @@ import type { JobsReport } from "../../ctun";
 import {
   allTimeProjectCounts,
   buildJobsTable,
-  DEFAULT_FILTERS,
   DEFAULT_SORT,
-  effectiveSince,
   JobRow,
-  JobsFilters,
   JobsSort,
   RowExtras,
   slurmDurationSeconds,
   TableInputs,
   UNASSIGNED,
 } from "../../jobsTable";
+import { DEFAULT_FILTERS, JobsFilters } from "../../jobsFilters";
 import { DEFAULT_COLUMN_LAYOUT } from "../../columnLayout";
 import { GUARDED_STATUS, JOBS, JOBS_REPORT, LOGGED_OUT_STATUS, recordWithoutFacts, reportWith } from "../fixtures/ctunOutput";
 
@@ -28,6 +26,7 @@ function table(overrides: Partial<Omit<TableInputs, "filters">> & { filters?: Pa
     report: JOBS_REPORT,
     loggingIn: new Set(),
     updatedAt: undefined,
+    filtersOpen: false,
     expanded: new Set(),
     selected: new Set(),
     extras: new Map<string, RowExtras>(),
@@ -112,6 +111,15 @@ test("a hidden project leaves out its jobs and those of the projects nested in i
   assert.deepStrictEqual(shownIds(["htfm", UNASSIGNED]), ["103"]);
 });
 
+test("says that the jobs are loading", () => {
+  assert.strictEqual(table({ report: undefined }).bodyNote, "Loading the jobs…");
+});
+
+test("the summary counts the hidden projects", () => {
+  const summary = (hidden: string[]) => table({ hiddenProjects: new Set(hidden) }).filterSummary[0];
+  assert.deepStrictEqual([summary([]), summary(["htfm"]), summary(["htfm", "legacy"])], ["All projects", "1 project hidden", "2 projects hidden"]);
+});
+
 test("a sorted column orders the jobs inside each band and marks its header", () => {
   const ids = (sort: JobsSort) =>
     table({ sort }).groups.map((band) => [band.label, band.rows.map((row) => row.id)]);
@@ -165,13 +173,7 @@ test("the cluster chip shows a logged-out cluster as locked", () => {
   const bwuni3 = table({ filters: { cluster: "bwuni3" } });
   assert.deepStrictEqual(rows(bwuni3), []);
   assert.deepStrictEqual(bwuni3.lockedClusters, [{ cluster: "bwuni3", loggingIn: false }]);
-  assert.strictEqual(bwuni3.showEmpty, false);
-});
-
-test("the window goes to ctun unless no finished job is shown", () => {
-  assert.strictEqual(effectiveSince({ ...DEFAULT_FILTERS, since: "7d" }), "7d");
-  const activeOnly = { running: true, queued: true, completed: false, failed: false, cancelled: false };
-  assert.strictEqual(effectiveSince({ ...DEFAULT_FILTERS, since: "7d", shownGroups: activeOnly }), "0");
+  assert.strictEqual(bwuni3.bodyNote, undefined);
 });
 
 test("shows the empty state and per-cluster errors", () => {
@@ -180,7 +182,7 @@ test("shows the empty state and per-cluster errors", () => {
     clusters: [{ cluster: "haicore", live: true, error: "squeue failed", jobs: [], records_error: "scontrol failed" }],
   };
   const model = table({ statuses: [GUARDED_STATUS], report });
-  assert.strictEqual(model.showEmpty, true);
+  assert.strictEqual(model.bodyNote, "No jobs match these filters.");
   assert.deepStrictEqual(model.errors, [
     { cluster: "haicore", message: "squeue failed" },
     { cluster: "haicore", message: "job records: scontrol failed" },

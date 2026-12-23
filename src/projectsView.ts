@@ -100,8 +100,8 @@ export class ProjectsView implements vscode.TreeDataProvider<string>, vscode.Tre
     }
     item.tooltip =
       project === UNASSIGNED
-        ? `${jobCount} jobs without a project in the "Ended in" window. Show only them.`
-        : `${jobCount} jobs of all time. Show only ${projectLabel(project)}; the table lists the jobs of the "Ended in" window.`;
+        ? `${jobCount} jobs without a project, finished ones only from the window of the "Finished" filter. Show only them.`
+        : `${jobCount} jobs of all time. Show only ${projectLabel(project)}; the table lists the jobs of the "Finished" window.`;
     item.description = String(jobCount);
     item.iconPath = new vscode.ThemeIcon("folder");
     const eye = isHiddenBy(project, this.hiddenProjects.all()) ? "hidden" : "shown";

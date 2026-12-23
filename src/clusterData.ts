@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { ClusterStatus, Ctun, CtunError, JobsReport, ProjectsReport } from "./ctun";
 import type { ClusterJobs } from "./clusterSummary";
 import { CLUSTERS_VIEW_ID } from "./clustersView";
-import { ALL_TIME_SINCE, DEFAULT_FILTERS } from "./jobsTable";
+import { ALL_TIME_SINCE, DEFAULT_FILTERS } from "./jobsFilters";
 import type { LastDataFile } from "./lastData";
 
 /** Data this young is shown as it is when a view comes back into sight; Refresh still reloads it. */

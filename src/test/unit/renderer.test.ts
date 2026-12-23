@@ -3,7 +3,8 @@ import * as fs from "fs";
 import * as path from "path";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { buildJobsTable, DEFAULT_FILTERS, DEFAULT_SORT, JobsSort, JobsTableModel, RowExtras } from "../../jobsTable";
+import { DEFAULT_FILTERS } from "../../jobsFilters";
+import { buildJobsTable, DEFAULT_SORT, JobsSort, JobsTableModel, RowExtras } from "../../jobsTable";
 import { ColumnLayout, DEFAULT_COLUMN_LAYOUT } from "../../columnLayout";
 import { GUARDED_STATUS, JOBS_REPORT, LOGGED_OUT_STATUS } from "../fixtures/ctunOutput";
 
@@ -33,6 +34,7 @@ function render(model: JobsTableModel) {
 
 function model(
   overrides: {
+    filtersOpen?: boolean;
     expanded?: string[];
     extras?: Map<string, RowExtras>;
     collapsed?: string[];
@@ -47,6 +49,7 @@ function model(
     loggingIn: new Set(),
     filters: DEFAULT_FILTERS,
     updatedAt: undefined,
+    filtersOpen: overrides.filtersOpen ?? false,
     expanded: new Set(overrides.expanded ?? []),
     selected: new Set(overrides.selected ?? []),
     extras: overrides.extras ?? new Map(),
@@ -60,12 +63,45 @@ function model(
 
 test("renders project groups, notes and the locked cluster", () => {
   const { app } = render(model());
-  assert.strictEqual(app.querySelector("select#project"), null);
   const text = app.textContent ?? "";
   assert.match(text, /htfm3/);
   assert.match(text, /Unassigned4no project in the job record/);
   assert.match(text, /Rerun of job:91/);
   assert.match(text, /bwuni3 has no tunnel/);
+  assert.match(text, /Jobs that ended before .+ are left out\.Show 30 daysShow all time/);
+});
+
+test("the closed filters are one line that says what they show", () => {
+  const { app, sent } = render(model());
+  assert.strictEqual(app.querySelector(".filter-panel"), null);
+  assert.match(app.querySelector(".filter-summary")!.textContent!, /^All projects · finished since /);
+  const toggle = app.querySelector<HTMLButtonElement>(".filter-toggle")!;
+  assert.strictEqual(toggle.getAttribute("aria-expanded"), "false");
+  toggle.click();
+  assert.deepStrictEqual(sent.at(-1), { type: "toggleFilters" });
+});
+
+test("the open filters pick states, the window, the cluster and columns", () => {
+  const { app, sent, click } = render(model({ filtersOpen: true }));
+  const group = (name: string) => app.querySelector(`.filter-panel [aria-label="${name}"]`)!;
+  click("Failed3", group("Status"));
+  click("30 days", group("Finished"));
+  click("haicore", group("Cluster"));
+  click("Note", group("Columns"));
+  click("Reset", group("Columns"));
+  assert.deepStrictEqual(sent.slice(-5), [
+    { type: "toggle", group: "failed" },
+    { type: "pickSince", since: "30d" },
+    { type: "pickCluster", cluster: "haicore" },
+    { type: "toggleColumn", column: "note" },
+    { type: "resetColumns" },
+  ]);
+});
+
+test("the end of the list offers the longer windows", () => {
+  const { app, sent, click } = render(model());
+  click("Show all time", app.querySelector(".older")!);
+  assert.deepStrictEqual(sent.at(-1), { type: "pickSince", since: "520w" });
 });
 
 test("a folded project band hides its jobs and asks the extension to unfold", () => {

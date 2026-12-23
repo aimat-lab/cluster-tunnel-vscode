@@ -130,7 +130,7 @@
       node.append(el("span", "dot"), el("span", "", toggle.label), el("span", "count", String(toggle.count)));
       return node;
     });
-    const windows = model.sinceChoices.map((choice) => ({ ...choice, message: { type: "pickSince", since: choice.value } }));
+    const windows = model.sinceChoices?.map((choice) => ({ ...choice, message: { type: "pickSince", since: choice.value } }));
     const clusters = model.chips.map((cluster) => ({ ...cluster, message: { type: "pickCluster", cluster: cluster.id } }));
     // The pinned column is always shown, so there is nothing to pick.
     const columns = model.columnMenu
@@ -140,7 +140,7 @@
     const panel = el("div", "filter-panel");
     panel.append(
       ...filterGroup("Status", states),
-      ...filterGroup("Finished", [segments(windows)]),
+      ...filterGroup("Finished", [windows ? segments(windows) : el("span", "muted", "A project shows all its jobs, however old.")]),
       ...filterGroup("Cluster", [segments(clusters)]),
       ...filterGroup("Columns", [...columns, button("link-button", "Reset", { type: "resetColumns" })]),
     );

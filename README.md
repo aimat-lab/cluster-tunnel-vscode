@@ -44,7 +44,8 @@ agent or terminal opens the same one.
 
 Jobs from every connected cluster, grouped by project. **Filter** opens the
 filters for state, time, cluster and columns; the line beside it says what the
-table shows. Click a job to see the agent's note, the commit it ran, and the
+table shows. Click a project in the sidebar to see all its jobs, however old
+(fast with ctun 0.12, slower with an older one). Click a job to see the agent's note, the commit it ran, and the
 commits since the previous run of the same job.
 
 ![Cluster jobs table with project bands and an open job](docs/images/jobs-table.png)

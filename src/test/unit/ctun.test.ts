@@ -13,6 +13,11 @@ test("passes the arguments to ctun and parses its JSON", async () => {
   assert.deepStrictEqual(report, ["jobs", "list", "--json", "--since", "24h"]);
 });
 
+test("lists the jobs of a project, or every job with a ctun that has no --project", async () => {
+  assert.deepStrictEqual(await fakeCtun("echo-args").projectJobs("-htfm/mh"), ["jobs", "list", "--json", "--project=-htfm/mh"]);
+  assert.deepStrictEqual(await fakeCtun("no-project-option").projectJobs("htfm"), ["jobs", "list", "--json", "--since", "520w"]);
+});
+
 test("passes a job edit as one option per field, so a value may start with a dash", async () => {
   const ctun = fakeCtun("echo-args");
   const moved = await ctun.editJobs("haicore", ["51319", "51322"], { project: "" });

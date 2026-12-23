@@ -3,6 +3,13 @@ const behaviour = process.env.FAKE_CTUN ?? "";
 
 if (behaviour === "echo-args") {
   console.log(JSON.stringify(process.argv.slice(2)));
+} else if (behaviour === "no-project-option") {
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg.startsWith("--project"))) {
+    console.error("Error: No such option: --project");
+    process.exit(2);
+  }
+  console.log(JSON.stringify(args));
 } else if (behaviour === "echo-stdin") {
   let input = "";
   process.stdin.on("data", (chunk) => (input += chunk));

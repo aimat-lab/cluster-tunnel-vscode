@@ -19,6 +19,9 @@ All notable changes to the ctun VS Code extension. The format follows
   covers the skill on Windows and in WSL, and one update brings both up to date.
 - On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
   file inside WSL, and the Setup view says when ctun still needs its setup there.
+- A click on a project shows all its jobs, however old. Before, the table showed only those
+  of the last 7 days, so an older project looked empty. With ctun older than 0.12 this loads
+  the jobs of all time and takes longer.
 - "Cluster jobs" says since when it lists finished jobs, and its end offers the longer windows.
 - The filters of "Cluster jobs" fold away behind a **Filter** button; the line beside it says
   what the table shows. "Ended in" is now "Finished", and the columns are in the same place.

@@ -10,7 +10,7 @@ import { CommandsPanel, CommandsPanelServices } from "./commandsPanel";
 import { Ctun } from "./ctun";
 import { CtunVersion } from "./ctunVersion";
 import { JobsPanel, JobsPanelServices } from "./jobsPanel";
-import { projectLabel } from "./jobsTable";
+import { projectLabel, UNASSIGNED } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
 import { LoginWindow } from "./loginWindow";
@@ -18,7 +18,7 @@ import { LastDataFile } from "./lastData";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
 import { openablePath } from "./wsl";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
-import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
+import { FOCUSED_PROJECT_STATE_KEY, HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
 import { askRenamedProject, ProjectRenameServices, renameProject } from "./projectRename";
 import { DRAFT_PROJECT_INFO, ProjectsView } from "./projectsView";
 import { SETUP_VIEW_ID, SetupView } from "./setupView";
@@ -34,7 +34,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const draftProjects = new DraftProjects(context.globalState);
   const clusterOrder = new ClusterOrder(context.globalState);
   // These live in globalState, which Settings Sync carries to the user's other machines.
-  context.globalState.setKeysForSync([HIDDEN_PROJECTS_STATE_KEY, DRAFT_PROJECTS_STATE_KEY, CLUSTER_ORDER_STATE_KEY]);
+  context.globalState.setKeysForSync([
+    HIDDEN_PROJECTS_STATE_KEY,
+    FOCUSED_PROJECT_STATE_KEY,
+    DRAFT_PROJECTS_STATE_KEY,
+    CLUSTER_ORDER_STATE_KEY,
+  ]);
+  // Unassigned jobs have no project ctun could list them by, so they stay those of the window.
+  const projectToLoad = () => (hiddenProjects.focused() === UNASSIGNED ? undefined : hiddenProjects.focused());
 
   const clustersView = vscode.window.registerWebviewViewProvider(
     CLUSTERS_VIEW_ID,
@@ -93,6 +100,7 @@ export function activate(context: vscode.ExtensionContext): void {
     loginEditor,
     addOns,
     hiddenProjects,
+    hiddenProjects.onDidChange(() => void data.showProject(projectToLoad())),
     draftProjects,
     clustersView,
     projectsView,
@@ -155,7 +163,7 @@ export function activate(context: vscode.ExtensionContext): void {
       deadline,
     });
   });
-  void data.start();
+  void data.start(projectToLoad());
   void skills.refresh();
 }
 

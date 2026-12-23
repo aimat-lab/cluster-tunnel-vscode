@@ -33,6 +33,8 @@ function table(overrides: Partial<Omit<TableInputs, "filters">> & { filters?: Pa
     collapsedProjects: new Set(),
     sort: DEFAULT_SORT,
     hiddenProjects: new Set(),
+    focusedProject: undefined,
+    loadingProject: false,
     knownProjects: [],
     columnLayout: DEFAULT_COLUMN_LAYOUT,
     ...rest,
@@ -111,8 +113,24 @@ test("a hidden project leaves out its jobs and those of the projects nested in i
   assert.deepStrictEqual(shownIds(["htfm", UNASSIGNED]), ["103"]);
 });
 
-test("says that the jobs are loading", () => {
+test("a project shown alone leaves out every other one, also one the eyes don't hide yet", () => {
+  const model = table({ report: NESTED, focusedProject: "htfm/eval" });
+  assert.deepStrictEqual(rows(model).map((row) => row.id), ["102", "91"]);
+  assert.deepStrictEqual(model.filterSummary, ["htfm › eval", "all its jobs"]);
+  assert.deepStrictEqual([model.sinceChoices, model.olderJobs, model.canShowAllProjects], [undefined, undefined, true]);
+});
+
+test("Unassigned shown alone keeps the window", () => {
+  const model = table({ focusedProject: UNASSIGNED });
+  assert.deepStrictEqual(rows(model).map((row) => row.id), ["90", "92", "93", "94"]);
+  assert.ok(model.sinceChoices && model.olderJobs);
+});
+
+test("says that jobs are loading before it says that there are none", () => {
   assert.strictEqual(table({ report: undefined }).bodyNote, "Loading the jobs…");
+  const loading = { focusedProject: "old/sweep", loadingProject: true };
+  assert.strictEqual(table(loading).bodyNote, "Loading every job of old › sweep…");
+  assert.strictEqual(table({ statuses: [GUARDED_STATUS], focusedProject: "old/sweep" }).bodyNote, "No jobs match these filters.");
 });
 
 test("the summary counts the hidden projects", () => {

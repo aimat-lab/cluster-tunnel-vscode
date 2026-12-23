@@ -1,4 +1,5 @@
 import { execFile, ExecFileException } from "child_process";
+import { ALL_TIME_SINCE } from "./jobsFilters";
 
 /** One row of `ctun status -j`. */
 export interface ClusterStatus {
@@ -100,7 +101,8 @@ export interface ClusterJobsEntry {
 
 /** The whole output of `ctun jobs list --json`. */
 export interface JobsReport {
-  since_minutes: number;
+  /** Null for the jobs of one project, which have no window. */
+  since_minutes: number | null;
   clusters: ClusterJobsEntry[];
 }
 
@@ -217,6 +219,18 @@ export class Ctun {
   /** `since` is a ctun duration such as `24h`; `0` skips finished jobs. */
   jobs(since: string): Promise<JobsReport> {
     return this.json<JobsReport>(["jobs", "list", "--json", "--since", since]);
+  }
+
+  /** Every job of `project` and of those nested in it, however old; from a ctun older than 0.12 every job of all time. */
+  async projectJobs(project: string): Promise<JobsReport> {
+    try {
+      return await this.json<JobsReport>(["jobs", "list", "--json", `--project=${project}`]);
+    } catch (error) {
+      if (error instanceof CtunError && error.stderr.includes("No such option")) {
+        return this.jobs(ALL_TIME_SINCE);
+      }
+      throw error;
+    }
   }
 
   /** Every project in the job records of each live cluster, however old; reads every record. */

@@ -459,7 +459,7 @@ export class JobsPanel {
   }
 
   private model(): JobsTableModel {
-    const { statuses, jobs, loggingIn, updatedAt } = this.services.data;
+    const { statuses, jobs, loggingIn, updatedAt, isLoadingProject } = this.services.data;
     return buildJobsTable({
       statuses,
       report: jobs,
@@ -473,6 +473,8 @@ export class JobsPanel {
       collapsedProjects: this.collapsedProjects,
       sort: this.sort,
       hiddenProjects: this.services.hiddenProjects.all(),
+      focusedProject: this.services.hiddenProjects.focused(),
+      loadingProject: isLoadingProject,
       knownProjects: this.services.knownProjects(),
       columnLayout: this.services.columnLayout.get(),
     });

@@ -35,6 +35,7 @@ function render(model: JobsTableModel) {
 function model(
   overrides: {
     filtersOpen?: boolean;
+    focusedProject?: string;
     expanded?: string[];
     extras?: Map<string, RowExtras>;
     collapsed?: string[];
@@ -50,6 +51,8 @@ function model(
     filters: DEFAULT_FILTERS,
     updatedAt: undefined,
     filtersOpen: overrides.filtersOpen ?? false,
+    focusedProject: overrides.focusedProject,
+    loadingProject: false,
     expanded: new Set(overrides.expanded ?? []),
     selected: new Set(overrides.selected ?? []),
     extras: overrides.extras ?? new Map(),
@@ -96,6 +99,14 @@ test("the open filters pick states, the window, the cluster and columns", () => 
     { type: "toggleColumn", column: "note" },
     { type: "resetColumns" },
   ]);
+});
+
+test("a project shown alone has no window, but a way back to all projects", () => {
+  const { app, sent, click } = render(model({ filtersOpen: true, focusedProject: "htfm" }));
+  assert.strictEqual(app.querySelector('.filter-panel [aria-label="Finished"]')!.textContent, "A project shows all its jobs, however old.");
+  assert.strictEqual(app.querySelector(".older"), null);
+  click("Show all projects");
+  assert.deepStrictEqual(sent.at(-1), { type: "showAllProjects" });
 });
 
 test("the end of the list offers the longer windows", () => {

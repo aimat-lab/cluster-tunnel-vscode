@@ -41,21 +41,21 @@ export function effectiveSince(filters: JobsFilters): string {
   return showsFinished(filters) ? filters.since : "0";
 }
 
-/** The filters in a few words, for the closed filter panel. */
-export function filterSummary(filters: JobsFilters, projects: string, now: Date): string[] {
+/** The filters in a few words, for the closed filter panel. `showsWholeProject`: the window does not apply. */
+export function filterSummary(filters: JobsFilters, projects: string, showsWholeProject: boolean, now: Date): string[] {
   const hiddenStates = STATE_GROUPS.filter((group) => !filters.shownGroups[group.id]).length;
   return [
     projects,
-    ...(showsFinished(filters) ? [windowText(filters.since, now)] : []),
+    ...(showsFinished(filters) ? [showsWholeProject ? "all its jobs" : windowText(filters.since, now)] : []),
     ...(hiddenStates > 0 ? [`${hiddenStates} ${hiddenStates === 1 ? "state" : "states"} hidden`] : []),
     ...(filters.cluster === ALL_CLUSTERS ? [] : [filters.cluster]),
   ];
 }
 
 /** Undefined when the window leaves out no finished job the person wants to see. */
-export function olderJobsHint(filters: JobsFilters, now: Date): OlderJobsHint | undefined {
+export function olderJobsHint(filters: JobsFilters, showsWholeProject: boolean, now: Date): OlderJobsHint | undefined {
   const start = windowStart(filters.since, now);
-  if (start === undefined || !showsFinished(filters)) {
+  if (start === undefined || showsWholeProject || !showsFinished(filters)) {
     return undefined;
   }
   const current = SINCE_OPTIONS.findIndex((option) => option.value === filters.since);

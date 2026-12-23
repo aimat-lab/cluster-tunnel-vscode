@@ -57,15 +57,12 @@ type WebviewMessage =
   | { type: "clearSelection" }
   | { type: "moveToProject" }
   | { type: "dropOnProject"; keys: string[]; project: string }
-  | { type: "setMode"; mode: JobsTableModel["mode"] }
-  | { type: "review"; key: string; action: "confirm" | "edit" | "discard" }
-  | { type: "customizeNoteWriting" }
+  | { type: "editNote"; key: string }
   | { type: "setColumnWidth"; column: ColumnId; width: number }
   | { type: "moveColumn"; column: ColumnId; target: ColumnId }
   | { type: "toggleColumn"; column: ColumnId }
   | { type: "resetColumns" }
   | { type: "loadChanges"; key: string }
-  | { type: "showJob"; key: string }
   | { type: "openUrl"; url: string }
   | { type: "runCommand"; command: string };
 
@@ -74,7 +71,6 @@ export class JobsPanel {
   private static current: JobsPanel | undefined;
 
   private filters: JobsFilters = DEFAULT_FILTERS;
-  private mode: JobsTableModel["mode"] = "jobs";
   private readonly expanded = new Set<string>();
   private readonly selected = new Set<string>();
   /** The row a Shift-click selects from: the last one clicked or Ctrl-clicked. */
@@ -131,15 +127,8 @@ export class JobsPanel {
     this.followVisibility();
   }
 
-  /** Switches to the review cards. */
-  showReviews(): void {
-    this.mode = "review";
-    this.post();
-  }
-
   /** Opens one job's details and scrolls to it; no filter, state toggle or hidden project hides it. */
   revealJob(key: string): void {
-    this.mode = "jobs";
     this.expanded.add(key);
     this.reveal = { key, serial: (this.reveal?.serial ?? 0) + 1 };
     const project = this.projectOfRow(key);
@@ -191,10 +180,6 @@ export class JobsPanel {
         this.selectionAnchor = message.key;
         this.toggleExpanded(message.key);
         return;
-      case "setMode":
-        this.mode = message.mode;
-        this.post();
-        return;
       case "select":
         this.select(message.key, message.extend);
         return;
@@ -208,11 +193,8 @@ export class JobsPanel {
       case "dropOnProject":
         await this.moveJobs(message.keys, message.project);
         return;
-      case "review":
-        await this.review(message.key, message.action);
-        return;
-      case "customizeNoteWriting":
-        await vscode.commands.executeCommand("ctun.customizeNoteWriting");
+      case "editNote":
+        await this.editNote(message.key);
         return;
       case "setColumnWidth":
         await this.setColumnLayout(setColumnWidth(this.services.columnLayout.get(), message.column, message.width));
@@ -228,9 +210,6 @@ export class JobsPanel {
         return;
       case "loadChanges":
         await this.loadChanges(message.key);
-        return;
-      case "showJob":
-        this.revealJob(message.key);
         return;
       case "openUrl":
         if (this.shownAddOnLines().some((line) => line.link?.url === message.url)) {
@@ -315,7 +294,7 @@ export class JobsPanel {
     }
   }
 
-  /** Asks for the job's note and stores it as confirmed, since a human wrote it; an empty note removes it. */
+  /** Asks for the job's note and stores it, marked for ctun as written by a human; an empty note removes it. */
   async editNote(key: string): Promise<void> {
     const [job] = this.jobsOf([key]);
     if (!job) {
@@ -324,22 +303,13 @@ export class JobsPanel {
     const text = await vscode.window.showInputBox({
       title: `Note for job ${job.jobId}`,
       value: job.record?.note ?? "",
-      prompt: "Saved in the job's record on the cluster, as confirmed. Leave it empty to remove the note.",
+      prompt: "Saved in the job's record on the cluster. Leave it empty to remove the note.",
     });
     if (text === undefined) {
       return;
     }
     const edit: JobEdit = text.trim() ? { note: text, confirmNote: true } : { note: "" };
     await this.edit([job], edit, `Saving the note of job ${job.jobId}…`);
-  }
-
-  private async review(key: string, action: "confirm" | "edit" | "discard"): Promise<void> {
-    if (action === "edit") {
-      await this.editNote(key);
-      return;
-    }
-    const edit: JobEdit = action === "confirm" ? { confirmNote: true } : { note: "" };
-    await this.edit(this.jobsOf([key]), edit, action === "confirm" ? "Confirming the note…" : "Removing the note…");
   }
 
   /** Quick pick of the known projects, Unassigned and a new one; undefined when cancelled. */
@@ -488,7 +458,6 @@ export class JobsPanel {
       loggingIn,
       filters: this.filters,
       updatedAt,
-      mode: this.mode,
       expanded: this.expanded,
       selected: this.selected,
       extras: this.extras,

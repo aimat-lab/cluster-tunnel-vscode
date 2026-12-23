@@ -75,7 +75,6 @@ export interface TableInputs {
   loggingIn: ReadonlySet<string>;
   filters: JobsFilters;
   updatedAt: Date | undefined;
-  mode: "jobs" | "review";
   /** Row keys (`<cluster>/<job id>`) whose details are open. */
   expanded: ReadonlySet<string>;
   /** Row keys picked with Ctrl- or Shift-click, for Move to Project. */
@@ -94,7 +93,6 @@ export interface TableInputs {
 
 /** Everything the webview renders; it has no logic of its own. */
 export interface JobsTableModel {
-  mode: "jobs" | "review";
   /** The shown columns in their order; `width` is undefined for the one that takes the rest. */
   columns: { id: ColumnId; label: string; sort: SortDirection | undefined; width: number | undefined; pinned: boolean }[];
   /** Every column in its order, for the menu that shows and hides them. */
@@ -109,8 +107,6 @@ export interface JobsTableModel {
   errors: { cluster: string; message: string }[];
   showEmpty: boolean;
   updatedText: string;
-  pendingCount: number;
-  reviewCards: ReviewCard[];
   /** Selected rows that are shown; only these are moved. */
   selectedCount: number;
   /** Every project as a folded band, in tree order: shown in place of the table while jobs are dragged. */
@@ -130,13 +126,10 @@ export interface ProjectBand {
   rows: JobRow[];
 }
 
-export type NoteStatus = "unreviewed" | "confirmed";
-
 export interface NoteView {
-  status: NoteStatus;
   text: string;
+  /** One line of it, for the row. */
   preview: string;
-  statusLabel: string;
 }
 
 export interface JobRow {
@@ -177,29 +170,10 @@ export interface JobDetails {
   edits: string[];
 }
 
-export interface ReviewCard {
-  rowKey: string;
-  cluster: string;
-  id: string;
-  name: string;
-  stateLabel: string;
-  project: string;
-  /** Undefined for a record without facts. */
-  submittedText: string | undefined;
-  note: string;
-  /** Every marked reference; ctun refused the note if one was unknown. */
-  references: string[];
-}
-
 /** The `--since` value for ctun: `0` skips `sacct` when no finished jobs are shown. */
 export function effectiveSince(filters: JobsFilters): string {
   const showsFinished = FINISHED_GROUPS.some((group) => filters.shownGroups[group]);
   return showsFinished ? filters.since : "0";
-}
-
-/** The marked references in a note, as ctun checks them: `commit:<hash>` and `job:<id>`. */
-export function noteReferences(note: string): string[] {
-  return [...new Set(note.match(/\b(?:commit:[0-9a-fA-F]{7,40}|job:\d+(?:_\d+)?)\b/g) ?? [])];
 }
 
 /** The record's `--project` with `/` as the only level separator. */
@@ -237,29 +211,6 @@ export function allTimeProjectCounts(projects: ProjectsReport | undefined, jobs:
   return counts;
 }
 
-/** Notes no human has confirmed yet, newest submission first. */
-export function pendingReviews(report: JobsReport | undefined): ReviewCard[] {
-  const pending = (report?.clusters ?? []).flatMap((entry) => {
-    const listed = entry.jobs.flatMap((job) => (job.record ? [{ record: job.record, job: job as Job | undefined }] : []));
-    const unlisted = (entry.records_without_job ?? []).map((record) => ({ record, job: undefined }));
-    return [...listed, ...unlisted]
-      .map(({ record, job }) => ({ entry, record, job }))
-      .filter(({ record }) => record.note && !record.note_confirmed);
-  });
-  pending.sort((a, b) => ((a.record.submitted_at ?? "") < (b.record.submitted_at ?? "") ? 1 : -1));
-  return pending.map(({ entry, record, job }) => ({
-    rowKey: rowKey(entry.cluster, record.job_id),
-    cluster: entry.cluster,
-    id: record.job_id,
-    name: record.job_name ?? job?.name ?? "job",
-    stateLabel: job ? stateLabel(job) : "Not listed",
-    project: projectLabel(projectOf(record)),
-    submittedText: record.submitted_at ? formatTime(record.submitted_at) : undefined,
-    note: record.note ?? "",
-    references: noteReferences(record.note ?? ""),
-  }));
-}
-
 export function buildJobsTable(inputs: TableInputs): JobsTableModel {
   const { statuses, report, filters } = inputs;
   const isInClusterFilter = (cluster: string) => filters.cluster === ALL_CLUSTERS || filters.cluster === cluster;
@@ -286,11 +237,9 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
     const messages = [entry.error, entry.records_error && `job records: ${entry.records_error}`];
     return messages.flatMap((message) => (message ? [{ cluster: entry.cluster, message }] : []));
   });
-  const reviewCards = pendingReviews(report);
   const groups = projectBands(rows, filtered, inputs.collapsedProjects);
 
   return {
-    mode: inputs.mode,
     columns: shownColumns(inputs.columnLayout).map((column) => ({
       id: column.id,
       label: column.label,
@@ -322,8 +271,6 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
     errors: clusterErrors,
     showEmpty: rows.length === 0 && lockedClusters.length === 0,
     updatedText: inputs.updatedAt ? `Updated ${clockText(inputs.updatedAt)}` : "Loading…",
-    pendingCount: reviewCards.length,
-    reviewCards,
     selectedCount: groups.flatMap((band) => band.rows).filter((row) => row.selected).length,
     dropTargets: sortProjects(new Set([...inputs.knownProjects, UNASSIGNED])).map((project) => ({
       project,
@@ -461,16 +408,9 @@ function noteView(record: JobRecord): NoteView | undefined {
   if (!text) {
     return undefined;
   }
-  const status: NoteStatus = record.note_confirmed ? "confirmed" : "unreviewed";
-  const statusLabels: Record<NoteStatus, string> = {
-    unreviewed: "Unreviewed draft",
-    confirmed: "Confirmed by you",
-  };
   return {
-    status,
     text,
     preview: text.length > NOTE_PREVIEW_LENGTH ? `${text.slice(0, NOTE_PREVIEW_LENGTH - 1)}…` : text,
-    statusLabel: statusLabels[status],
   };
 }
 

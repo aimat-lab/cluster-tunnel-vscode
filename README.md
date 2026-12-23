@@ -1,7 +1,7 @@
 # Cluster Tunnel for VS Code
 
 Your HPC clusters and Slurm jobs, inside VS Code. Log in with OTP, watch your jobs
-on every cluster, sort them into projects and review the notes your agents write
+on every cluster, sort them into projects and read the notes your agents write
 about them.
 
 ![Sidebar with Clusters and Projects, Cluster jobs tab open](docs/images/overview.gif)
@@ -55,18 +55,10 @@ stored in the job's record on the cluster, so every machine and agent sees it.
 
 ![Dragging selected jobs onto a project band](docs/images/drag-jobs.gif)
 
-### Review agent notes
-
-Agents write a note for each job they submit. **To review** shows the
-unconfirmed ones as cards: confirm, edit or discard each one.
-
-![To review cards](docs/images/review.png)
-
 ### Customize note writing
 
 Tell agents how you want notes written, e.g. "always name the learning rate".
-**Customize note writing…** (in review mode, on a draft note, or in the Command
-Palette) opens `writing-notes.local.md` in ctun's Claude Code skill. Agents follow
+**Customize note writing…** (in the Command Palette) opens `writing-notes.local.md` in ctun's Claude Code skill. Agents follow
 it over the skill's own guide, and updating the skill keeps your file.
 
 ![writing-notes.local.md with example directions](docs/images/customize-notes.png)

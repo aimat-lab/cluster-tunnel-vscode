@@ -10,7 +10,7 @@ import { CommandsPanel, CommandsPanelServices } from "./commandsPanel";
 import { Ctun } from "./ctun";
 import { CtunVersion } from "./ctunVersion";
 import { JobsPanel, JobsPanelServices } from "./jobsPanel";
-import { pendingReviews, projectLabel } from "./jobsTable";
+import { projectLabel } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
 import { LoginWindow } from "./loginWindow";
@@ -35,7 +35,6 @@ export function activate(context: vscode.ExtensionContext): void {
   const clusterOrder = new ClusterOrder(context.globalState);
   // These live in globalState, which Settings Sync carries to the user's other machines.
   context.globalState.setKeysForSync([HIDDEN_PROJECTS_STATE_KEY, DRAFT_PROJECTS_STATE_KEY, CLUSTER_ORDER_STATE_KEY]);
-  const pendingCount = () => pendingReviews(data.jobs).length;
 
   const clustersView = vscode.window.registerWebviewViewProvider(
     CLUSTERS_VIEW_ID,
@@ -101,14 +100,13 @@ export function activate(context: vscode.ExtensionContext): void {
     skills,
     skills.onDidChange(() => announceSkillUpdate(createCtun, skills, context.globalState)),
     setupView.onDidChangeVisibility(({ visible }) => visible && skills.refresh()),
-    createStatusBar(data, pendingCount),
+    createStatusBar(data),
     vscode.commands.registerCommand("ctun.refresh", () => data.refreshWithProjects()),
     vscode.commands.registerCommand("ctun.openConfig", () => openConfig(createCtun())),
     vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.showJobs", showJobs),
     vscode.commands.registerCommand("ctun.showCommands", showCommands),
-    vscode.commands.registerCommand("ctun.showReviews", () => showJobs().showReviews()),
     vscode.commands.registerCommand("ctun.moveToProject", (row: JobRowContext) => JobsPanel.open?.moveToProject(row.jobKey)),
     vscode.commands.registerCommand("ctun.editNote", (row: JobRowContext) => JobsPanel.open?.editNote(row.jobKey)),
     vscode.commands.registerCommand("ctun.hideProject", (project: string) => hiddenProjects.hide(project)),

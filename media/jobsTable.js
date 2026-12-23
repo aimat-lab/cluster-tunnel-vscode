@@ -123,7 +123,7 @@
     return wrapper;
   }
 
-  /** One row: the title, the state toggles, the window, the cluster, then the review link, the time and the actions. */
+  /** One row: the title, the state toggles, the window, the cluster, then the time and the actions. */
   function toolbar(refreshing) {
     const bar = el("div", "toolbar");
     bar.append(el("h1", "", "Cluster jobs"));
@@ -153,10 +153,6 @@
     );
 
     bar.append(el("span", "spacer"));
-    if (model.pendingCount > 0) {
-      const noun = model.pendingCount === 1 ? "note" : "notes";
-      bar.append(button("link-button", `${model.pendingCount} ${noun} to review`, { type: "setMode", mode: "review" }));
-    }
     bar.append(el("span", "muted updated", model.updatedText));
     const columns = iconButton("columns", "Columns");
     columns.setAttribute("aria-haspopup", "true");
@@ -653,23 +649,6 @@
     return row;
   }
 
-  function reviewButtons(key) {
-    const actions = el("div", "review-actions");
-    actions.append(
-      button("primary", "Confirm", { type: "review", key, action: "confirm" }),
-      button("link-button", "Edit", { type: "review", key, action: "edit" }),
-      button("link-button", "Discard", { type: "review", key, action: "discard" }),
-    );
-    return actions;
-  }
-
-  /** Opens the user's directions that agents follow when they write notes. */
-  function customizeNoteWritingButton() {
-    const node = button("link-button", "Customize note writing…", { type: "customizeNoteWriting" });
-    node.title = "Your own directions for the agents' notes, kept when the skill updates";
-    return node;
-  }
-
   function detailItem(list, term, ...content) {
     const dd = el("dd");
     dd.append(...content);
@@ -678,17 +657,7 @@
 
   function noteDetail(key, note) {
     const wrapper = el("div", "note-detail");
-    wrapper.append(el("p", "note-text", note.text));
-    if (note.status === "unreviewed") {
-      const actions = reviewButtons(key);
-      actions.prepend(el("span", "muted draft-label", "Draft by the agent"));
-      actions.append(customizeNoteWritingButton());
-      wrapper.append(actions);
-    } else {
-      const actions = el("div", "review-actions");
-      actions.append(el("span", "muted draft-label", note.statusLabel), button("link-button", "Edit", { type: "review", key, action: "edit" }));
-      wrapper.append(actions);
-    }
+    wrapper.append(el("p", "note-text", note.text), button("link-button", "Edit", { type: "editNote", key }));
     return wrapper;
   }
 
@@ -860,45 +829,6 @@
     return body;
   }
 
-  function reviewView() {
-    const section = el("section", "review");
-    const top = el("div", "review-top");
-    top.append(
-      button("link-button", "← All jobs", { type: "setMode", mode: "jobs" }),
-      el("p", "muted", "The agent's notes wait here until you confirm, edit or discard them. Facts from git, Slurm and W&B need no review. Your choice is saved in the job's record on the cluster."),
-      customizeNoteWritingButton(),
-    );
-    section.append(top);
-    if (model.reviewCards.length === 0) {
-      section.append(el("p", "empty-text", "Nothing to review."));
-      return section;
-    }
-    for (const card of model.reviewCards) {
-      const article = el("article", "review-card");
-      const heading = el("div", "review-heading");
-      heading.append(el("strong", "", card.name), " ", el("span", "muted", card.stateLabel));
-      article.append(
-        heading,
-        el("div", "muted small", [`Job ${card.id} on ${card.cluster}`, `project ${card.project}`, card.submittedText && `submitted ${card.submittedText}`].filter(Boolean).join(" · ")),
-        el("p", "note-text", card.note),
-      );
-      if (card.references.length) {
-        const refs = el("ul", "references");
-        for (const reference of card.references) {
-          const item = el("li", "");
-          item.append(el("span", "check", "✓"), " ", el("span", "mono", reference), el("span", "muted", " checked by ctun"));
-          refs.append(item);
-        }
-        article.append(refs);
-      }
-      const actions = reviewButtons(card.rowKey);
-      actions.append(button("link-button", "Show job", { type: "showJob", key: card.rowKey }));
-      article.append(actions);
-      section.append(article);
-    }
-    return section;
-  }
-
   window.addEventListener("message", (event) => {
     const message = event.data;
     if (message.type !== "model") return;
@@ -917,7 +847,7 @@
     const bar = toolbar(message.refreshing);
     const error = message.error && el("p", "notice error", `ctun failed: ${message.error}`);
     // One swap: emptying the page first would shrink it to the toolbar and reset the scroll to the top.
-    app.replaceChildren(...[bar, error, model.mode === "review" ? reviewView() : table()].filter(Boolean));
+    app.replaceChildren(...[bar, error, table()].filter(Boolean));
     followToolbarHeight(bar);
     app.setAttribute("aria-busy", String(message.refreshing));
     renderColumnMenu();

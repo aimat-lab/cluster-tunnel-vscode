@@ -11,8 +11,6 @@ import {
   JobRow,
   JobsFilters,
   JobsSort,
-  noteReferences,
-  pendingReviews,
   RowExtras,
   slurmDurationSeconds,
   TableInputs,
@@ -30,7 +28,6 @@ function table(overrides: Partial<Omit<TableInputs, "filters">> & { filters?: Pa
     report: JOBS_REPORT,
     loggingIn: new Set(),
     updatedAt: undefined,
-    mode: "jobs",
     expanded: new Set(),
     selected: new Set(),
     extras: new Map<string, RowExtras>(),
@@ -190,28 +187,6 @@ test("shows the empty state and per-cluster errors", () => {
   ]);
 });
 
-/** `JOBS_REPORT` with job 102's note confirmed in its record. */
-const CONFIRMED_102 = reportWith(
-  JOBS.map((job) => (job.jobid === "102" ? { ...job, record: { ...job.record!, note_confirmed: true } } : job)),
-);
-
-test("a note is an unreviewed draft until its record says it is confirmed", () => {
-  const note = (report = JOBS_REPORT, id = "101") => rows(table({ report })).find((row) => row.id === id)!.note;
-  assert.strictEqual(note()?.status, "unreviewed");
-  assert.deepStrictEqual([note(CONFIRMED_102, "102")?.status, note(CONFIRMED_102, "102")?.statusLabel], ["confirmed", "Confirmed by you"]);
-  assert.strictEqual(note(JOBS_REPORT, "103"), undefined);
-});
-
-test("pending reviews include records without a listed job and skip confirmed ones", () => {
-  const all = pendingReviews(JOBS_REPORT);
-  assert.deepStrictEqual(all.map((card) => card.id), ["102", "101", "80"]);
-  assert.deepStrictEqual(all.find((card) => card.id === "101")!.references, ["job:91", "commit:87d86d4"]);
-  assert.strictEqual(all.find((card) => card.id === "80")!.stateLabel, "Not listed");
-
-  assert.deepStrictEqual(pendingReviews(CONFIRMED_102).map((card) => card.id), ["101", "80"]);
-  assert.strictEqual(table().pendingCount, 3);
-});
-
 test("a record without facts gives a project but no code, submitter or previous run", () => {
   const plainSbatch = { ...JOBS.find((job) => job.jobid === "90")!, record: { ...recordWithoutFacts("90", "htfm"), note: "Baseline." } };
   const report = reportWith(JOBS.map((job) => (job.jobid === "90" ? plainSbatch : job)));
@@ -222,7 +197,6 @@ test("a record without facts gives a project but no code, submitter or previous 
   );
   assert.match(row.details!.edits[0], / · laptop: project Unassigned → htfm$/);
   assert.strictEqual(table({ report }).groups.find((band) => band.project === "htfm")!.count, 4);
-  assert.strictEqual(pendingReviews(report).find((card) => card.id === "90")!.submittedText, undefined);
 });
 
 test("an edit log line names each changed field", () => {
@@ -274,10 +248,6 @@ test("details carry the add-on lines and the commit list", () => {
   const details = rows(table({ expanded: new Set(["haicore/101"]), extras })).find((row) => row.id === "101")!.details!;
   assert.deepStrictEqual(details.addOnLines, { state: "loaded", lines: [training] });
   assert.deepStrictEqual(details.changes, { state: "loaded", commits: [{ hash: "87d86d4", message: "Fix paths" }] });
-});
-
-test("finds the marked references in a note", () => {
-  assert.deepStrictEqual(noteReferences("job:7 then commit:abcdef1, job:7 again, commit:zz"), ["job:7", "commit:abcdef1"]);
 });
 
 test("computes the elapsed share of the time limit", () => {

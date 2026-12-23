@@ -20,6 +20,11 @@ All notable changes to the ctun VS Code extension. The format follows
 - On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
   file inside WSL, and the Setup view says when ctun still needs its setup there.
 
+### Removed
+
+- The review of agent notes: the "To review" cards, **Review Agent Notes**, Confirm and
+  Discard. The note stays in the job's details, where **Edit** changes it.
+
 ### Fixed
 
 - An empty budget now means no limit, as the login says. It used the limit in ctun's config.

@@ -70,12 +70,6 @@
         "icon": "$(terminal)"
       },
       {
-        "command": "ctun.showReviews",
-        "title": "Review Agent Notes",
-        "category": "ctun",
-        "icon": "$(comment-unresolved)"
-      },
-      {
         "command": "ctun.moveToProject",
         "title": "Move to Project…",
         "category": "ctun"

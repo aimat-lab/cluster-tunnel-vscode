@@ -33,7 +33,6 @@ function render(model: JobsTableModel) {
 
 function model(
   overrides: {
-    mode?: "jobs" | "review";
     expanded?: string[];
     extras?: Map<string, RowExtras>;
     collapsed?: string[];
@@ -48,7 +47,6 @@ function model(
     loggingIn: new Set(),
     filters: DEFAULT_FILTERS,
     updatedAt: undefined,
-    mode: overrides.mode ?? "jobs",
     expanded: new Set(overrides.expanded ?? []),
     selected: new Set(overrides.selected ?? []),
     extras: overrides.extras ?? new Map(),
@@ -67,9 +65,7 @@ test("renders project groups, notes and the locked cluster", () => {
   assert.match(text, /htfm3/);
   assert.match(text, /Unassigned4no project in the job record/);
   assert.match(text, /Rerun of job:91/);
-  assert.doesNotMatch(text, /unreviewed/i);
   assert.match(text, /bwuni3 has no tunnel/);
-  assert.match(text, /3 notes to review/);
 });
 
 test("a folded project band hides its jobs and asks the extension to unfold", () => {
@@ -208,7 +204,6 @@ test("renders the details of an expanded job and sends its actions", () => {
   assert.strictEqual(details.length, 2);
 
   const first = details[0].textContent ?? "";
-  assert.match(first, /Draft by the agent/);
   assert.match(first, /epoch 31 · val\/loss 0.690/);
   assert.match(first, /87d86d4 on main · pushed/);
   assert.match(first, /Previous run: job 91 on haicore \(Failed\)/);
@@ -220,12 +215,10 @@ test("renders the details of an expanded job and sends its actions", () => {
   assert.match(unpushed, /1 uncommitted files/);
   assert.doesNotMatch(unpushed, /Training/);
 
-  click("Confirm", details[0]);
-  click("Customize note writing…", details[0]);
+  click("Edit", details[0]);
   click("W&B ↗", details[0]);
-  assert.deepStrictEqual(sent.slice(-3), [
-    { type: "review", key: "haicore/101", action: "confirm" },
-    { type: "customizeNoteWriting" },
+  assert.deepStrictEqual(sent.slice(-2), [
+    { type: "editNote", key: "haicore/101" },
     { type: "openUrl", url: "https://wandb.ai/e/p/runs/r" },
   ]);
 });
@@ -247,22 +240,6 @@ test("offers to load the commit list before it is loaded", () => {
   const { sent, click } = render(model({ expanded: ["haicore/101"] }));
   click("Show commits since job 91");
   assert.deepStrictEqual(sent.at(-1), { type: "loadChanges", key: "haicore/101" });
-});
-
-test("renders the review cards with their checked references", () => {
-  const { app, sent, click } = render(model({ mode: "review" }));
-  const cards = [...app.querySelectorAll(".review-card")];
-  assert.deepStrictEqual(
-    cards.map((card) => card.querySelector(".muted.small")?.textContent?.split(" · ")[0]),
-    ["Job 102 on haicore", "Job 101 on haicore", "Job 80 on haicore"],
-  );
-  assert.match(cards[1].textContent ?? "", /✓ commit:87d86d4 checked by ctun/);
-  click("Discard", cards[0]);
-  click("Show job", cards[1]);
-  assert.deepStrictEqual(sent.slice(-2), [
-    { type: "review", key: "haicore/102", action: "discard" },
-    { type: "showJob", key: "haicore/101" },
-  ]);
 });
 
 test("scrolls once to the row another tab revealed", () => {

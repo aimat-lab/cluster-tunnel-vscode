@@ -244,7 +244,7 @@ export class JobsPanel {
       return;
     }
     this.expanded.add(key);
-    this.post();
+    // Its first step posts the opened row: one render, not one more for the add-on lines starting to load.
     void this.loadAddOnLines(key);
   }
 

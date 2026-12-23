@@ -236,6 +236,47 @@ test("shows the add-ons loading, then a muted line with its help command", () =>
   assert.deepStrictEqual(sent.at(-1), { type: "runCommand", command: "ctun.showWandbGuide" });
 });
 
+test("a render keeps an open details row and only swaps its content", () => {
+  const loading = new Map<string, RowExtras>([["haicore/101", { addOnLines: { state: "loading", labels: ["Training"] } }]]);
+  const { app, post } = render(model({ expanded: ["haicore/101"], extras: loading }));
+  const shown = app.querySelector(".details-row");
+  const loaded = new Map<string, RowExtras>([["haicore/101", { addOnLines: { state: "loaded", lines: [{ label: "Training", text: "epoch 31" }] } }]]);
+  post(model({ expanded: ["haicore/101"], extras: loaded }));
+  assert.strictEqual(app.querySelector(".details-row"), shown);
+  assert.match(shown?.textContent ?? "", /Trainingepoch 31/);
+});
+
+test("a render keeps the rows that did not change and rebuilds the one that did", () => {
+  const { app, post } = render(model());
+  const rowOf = (key: string) => app.querySelector(`.job[data-row-key="${key}"]`);
+  const [opened, other] = [rowOf("haicore/101"), rowOf("haicore/102")];
+  post(model({ expanded: ["haicore/101"] }));
+  assert.strictEqual(rowOf("haicore/102"), other);
+  assert.notStrictEqual(rowOf("haicore/101"), opened);
+  assert.strictEqual(rowOf("haicore/101")?.getAttribute("aria-expanded"), "true");
+  assert.strictEqual(rowOf("haicore/101")?.nextElementSibling?.className, "details-row");
+});
+
+test("after a new sort, a folded band and a hidden column the rows follow the model", () => {
+  const { app, post } = render(model());
+  // Each row by its key and how many cells it has, so a hidden column shows too.
+  const rowsOf = (table: Element) =>
+    [...table.querySelectorAll<HTMLElement>(".job-rows > *")].map((row) => `${row.dataset.rowKey ?? row.dataset.project ?? row.className}:${row.children.length}`);
+  const shown = () => rowsOf(app);
+  const expected = (posted: JobsTableModel) => rowsOf(render(posted).app);
+  const changes = [
+    model({ sort: { column: "id", direction: "ascending" } }),
+    model({ sort: { column: "id", direction: "ascending" }, collapsed: ["htfm"] }),
+    model({ expanded: ["haicore/103"], columnLayout: { ...DEFAULT_COLUMN_LAYOUT, hidden: ["note"] } }),
+    model(),
+  ];
+  for (const changed of changes) {
+    post(changed);
+    assert.deepStrictEqual(shown(), expected(changed));
+  }
+  assert.strictEqual(app.querySelectorAll(".table-wrapper").length, 1);
+});
+
 test("offers to load the commit list before it is loaded", () => {
   const { sent, click } = render(model({ expanded: ["haicore/101"] }));
   click("Show commits since job 91");

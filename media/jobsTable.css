@@ -226,7 +226,15 @@ button:disabled { cursor: default; opacity: 0.6; }
 .fold[aria-expanded="true"] .chevron { transform: rotate(90deg); }
 .drop-targets .chevron { color: var(--muted); margin-left: -1px; }
 
-.job { height: var(--row-height); align-items: center; border-bottom: 1px solid var(--border); cursor: pointer; }
+/* A row out of view skips layout and paint, so a table of a thousand jobs still renders and animates smoothly. */
+.job {
+  height: var(--row-height);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row-height);
+}
 .job:hover { background: var(--hover); }
 .job.expanded { background: var(--hover); border-bottom-color: transparent; }
 .job.selected { background: var(--selected); }
@@ -276,7 +284,8 @@ button:disabled { cursor: default; opacity: 0.6; }
 .drag-more { padding-left: 10px; color: var(--muted); font-size: 12px; }
 
 /* A job's details: an inset panel on the table's grid, its labels under the ID, its values from the second column on. */
-.details-row { padding-top: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--border); background: var(--hover); }
+/* It rolls open and shut by its height, so it clips what does not fit yet and may animate to `auto`. */
+.details-row { padding-top: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--border); background: var(--hover); overflow: clip; interpolate-size: allow-keywords; }
 dl.details {
   grid-column: 1 / -1;
   display: grid;

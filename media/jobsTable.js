@@ -16,6 +16,8 @@
   const FOLD_MS = 260;
   /** Starts fast and settles gently, like VS Code's own list motion. */
   const FOLD_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+  /** A details row rolled up: no height, no padding, no border. No fade: it would repaint the row every frame. */
+  const DETAILS_ROLLED_UP = { height: "0px", paddingTop: "0px", paddingBottom: "0px", borderBottomWidth: "0px" };
   /** After a fold or a click on a job, renders this soon animate: the answer, and details that load a moment later. */
   const ANIMATED_RENDER_WINDOW_MS = 1500;
   /** Until when a render animates what it changed; 0 for a refresh nobody asked for. */
@@ -508,27 +510,107 @@
 
   /**
    * After a render the user asked for, lets the table change gently instead of jumping: rows
-   * that stayed glide from their old place, new rows fade in (details unroll from the top),
-   * and rows that went away fade from where they were. Only rows on screen take part.
+   * that stayed glide from their old place, new rows fade in, and rows that went away fade
+   * from where they were. Only rows on screen take part. Details rows roll on their own.
    */
   function animateChanges(before) {
     const reduced = prefersReducedMotion();
     const timing = { duration: FOLD_MS, easing: FOLD_EASING };
     const after = rowPositions();
+    // Rows under a rolling details row already move with its height; a glide on top would make them wobble.
+    const rolling = [...app.querySelectorAll(".details-row")].filter((node) => currentRoll(node));
+    const rollingTop = Math.min(...rolling.map((node) => node.getBoundingClientRect().top));
     for (const [key, { node, box }] of after) {
+      if (node.classList.contains("details-row")) continue;
       const old = before.get(key);
       if (old) {
+        if (box.top > rollingTop) continue;
         const offset = old.box.top - box.top;
         if (!reduced && Math.abs(offset) > 0.5) node.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], timing);
       } else if (reduced) {
         node.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-      } else if (key.startsWith("details:")) {
-        node.animate([{ opacity: 0, clipPath: "inset(0 0 100% 0)" }, { opacity: 1, clipPath: "inset(0)" }], timing);
       } else {
         node.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], timing);
       }
     }
-    fadeOut(fadingCopies([...before].filter(([key]) => !after.has(key)).map(([, row]) => row)));
+    // A row only pushed off screen is still in the table: it leaves no copy behind.
+    const inTable = new Set([...app.querySelectorAll(".rows-fold .job-rows > *")].map(rowKeyOf));
+    const gone = [...before].filter(([key]) => !inTable.has(key));
+    fadeOut(fadingCopies(gone.map(([, row]) => row)));
+  }
+
+  /**
+   * Rolls a details row open (it grows to its full height) or shut (it shrinks away, then goes).
+   * A row still rolling the other way turns back from where it is.
+   */
+  function rollDetails(node, open) {
+    if (prefersNoAnimation()) return;
+    let roll = currentRoll(node);
+    if (!roll) {
+      const [rolledUp, unrolled] = prefersReducedMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [DETAILS_ROLLED_UP, { height: "auto" }];
+      const keyframes = open ? [rolledUp, unrolled] : [unrolled, rolledUp];
+      // It holds its end until `onfinish` runs: a row shut would otherwise show at full height for a frame.
+      roll = node.animate(keyframes, { id: open ? "roll-open" : "roll-shut", duration: FOLD_MS, easing: FOLD_EASING, fill: "both" });
+    } else if (rollsOpen(roll) !== open) {
+      turnAround(roll);
+    }
+    roll.onfinish = open ? () => roll.cancel() : () => node.remove();
+  }
+
+  /** The roll still moving `node`, if any. */
+  function currentRoll(node) {
+    if (prefersNoAnimation()) return undefined;
+    return node.getAnimations().find((animation) => animation.id.startsWith("roll-") && animation.playState !== "finished");
+  }
+
+  function rollsOpen(roll) {
+    return (roll.id === "roll-open") === (roll.playbackRate > 0);
+  }
+
+  /** Plays a roll the other way from where it stands; `reverse()` alone would jump to the far end of one that has not moved yet. */
+  function turnAround(roll) {
+    const at = roll.currentTime;
+    roll.reverse();
+    roll.currentTime = at;
+  }
+
+  /**
+   * Keeps the motion of details rows across renders: a new one rolls open, one the model dropped
+   * stays under its job and rolls shut, and one rolling either way keeps rolling.
+   */
+  function rollChangedDetails(previousDetails, animate) {
+    const jobRows = new Map([...app.querySelectorAll(".job")].map((node) => [node.dataset.rowKey, node]));
+    for (const node of app.querySelectorAll(".details-row")) {
+      const isNew = !previousDetails.has(node.dataset.rowKey);
+      if (isNew ? animate : currentRoll(node)) rollDetails(node, true);
+    }
+    for (const [key, node] of previousDetails) {
+      const jobRow = jobRows.get(key);
+      if (node.isConnected || !jobRow || !(animate || currentRoll(node))) continue;
+      jobRow.after(node);
+      rollDetails(node, false);
+    }
+  }
+
+  /**
+   * Holds every running animation still until the next frame is on screen. A render that
+   * changes many rows, such as a new sort, makes that frame slow (about 100 ms for a thousand
+   * rows), and the animations would skip ahead by it.
+   */
+  function holdAnimationsThroughNextFrame() {
+    if (prefersNoAnimation()) return;
+    const running = document.getAnimations().filter((animation) => animation.playState === "running");
+    for (const animation of running) animation.pause();
+    // The first callback runs before the slow frame is drawn, the second once it is on screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => running.forEach(resume)));
+  }
+
+  /** Plays a held animation on from where it stands; `play()` alone would rewind one held at its end. */
+  function resume(animation) {
+    if (animation.playState !== "paused") return;
+    const heldAt = animation.currentTime;
+    animation.play();
+    animation.currentTime = heldAt;
   }
 
   /** True where the page cannot animate at all, such as in tests. */
@@ -725,11 +807,12 @@
 
   /**
    * A job's details: an inset panel on the table's own grid, so each label sits under the
-   * job's ID and each value starts where the second column does.
+   * job's ID and each value starts where the second column does. Takes over `previous`, the
+   * row's node from the last render, so a roll in progress goes on.
    */
-  function detailsRow(row, depth) {
+  function detailsRow(row, depth, previous) {
     const details = row.details;
-    const node = el("div", "details-row");
+    const node = previous ?? el("div", "details-row");
     node.setAttribute("role", "row");
     node.dataset.rowKey = row.key;
     node.style.setProperty("--depth", String(depth));
@@ -749,7 +832,7 @@
       for (const edit of details.edits) edits.append(el("li", "", edit));
       detailItem(list, "Edits", edits);
     }
-    node.append(list);
+    node.replaceChildren(list);
     return node;
   }
 
@@ -766,31 +849,71 @@
     return bar;
   }
 
-  function table() {
+  /**
+   * Brings the shown table up to the model, or makes it. The table stays in the page and only
+   * its changed rows are swapped, so the browser does not lay out every row again.
+   * `previousDetails`: the details rows of the last render, by row key.
+   */
+  function updateTable(previousDetails) {
+    const wrapper = app.querySelector(":scope > .table-wrapper") ?? emptyTable();
+    wrapper.querySelector(".selection-bar")?.remove();
+    if (model.selectedCount > 0) wrapper.prepend(selectionBar());
+    const grid = /** @type {HTMLElement} */ (wrapper.querySelector(".grid"));
+    grid.style.setProperty("--columns", columnTemplate());
+    const head = /** @type {HTMLElement} */ (grid.querySelector(".header-row"));
+    head.replaceChildren(...model.columns.map((column, index) => columnHeader(column, index)));
+    if (hasSpacer()) head.append(el("span", "th"));
+    patchChildren(/** @type {HTMLElement} */ (grid.querySelector(".job-rows")), bodyRows(previousDetails));
+    grid.querySelector(".drop-targets")?.replaceWith(dropTargets());
+    return wrapper;
+  }
+
+  /** The table's frame: the header, the job rows, and the bands a drag folds them into. */
+  function emptyTable() {
     const wrapper = el("div", "table-wrapper");
-    if (model.selectedCount > 0) wrapper.append(selectionBar());
     const grid = el("div", "grid");
     grid.setAttribute("role", "table");
     grid.setAttribute("aria-label", "Cluster jobs");
-    grid.style.setProperty("--columns", columnTemplate());
-
     const head = el("div", "header-row");
     head.setAttribute("role", "row");
-    model.columns.forEach((column, index) => head.append(columnHeader(column, index)));
-    if (hasSpacer()) head.append(el("span", "th"));
-
     const body = el("div", "job-rows");
     body.setAttribute("role", "rowgroup");
+    grid.append(head, foldArea("rows-fold", body), foldArea("targets-fold", el("div", "drop-targets")));
+    wrapper.append(grid);
+    return wrapper;
+  }
+
+  /** The band and job rows of the last render, by key, each with the model it was built from. */
+  let builtRows = new Map();
+
+  /**
+   * The rows of the table's body, in order. A band or job row whose model is the same as in
+   * the last render keeps its node.
+   */
+  function bodyRows(previousDetails) {
+    const built = new Map();
+    const reuse = (key, shown, build) => {
+      const signature = JSON.stringify(shown);
+      const last = builtRows.get(key);
+      const node = last?.signature === signature ? last.node : build();
+      built.set(key, { signature, node });
+      return node;
+    };
+    const columnsShown = [model.columns.map((column) => column.id), hasSpacer()];
+    const rows = [];
     for (const band of model.groups) {
-      body.append(projectBand(band));
-      for (const row of band.rows) {
-        body.append(jobRow(row, band.depth));
-        if (row.details) body.append(detailsRow(row, band.depth));
+      const { rows: bandRows, ...bandShown } = band;
+      rows.push(reuse(`band:${band.project}`, bandShown, () => projectBand(band)));
+      for (const row of bandRows) {
+        const { details, ...rowShown } = row;
+        rows.push(reuse(`job:${row.key}`, [rowShown, band.depth, columnsShown], () => jobRow(row, band.depth)));
+        if (details) rows.push(detailsRow(row, band.depth, previousDetails.get(row.key)));
       }
     }
-    if (model.showEmpty) body.append(fullWidthRow("empty", el("span", "", "No jobs match these filters.")));
+    builtRows = built;
+    if (model.showEmpty) rows.push(fullWidthRow("empty", el("span", "", "No jobs match these filters.")));
     for (const error of model.errors) {
-      body.append(fullWidthRow("notice error", el("span", "", `${error.cluster}: ${error.message}`)));
+      rows.push(fullWidthRow("notice error", el("span", "", `${error.cluster}: ${error.message}`)));
     }
     for (const locked of model.lockedClusters) {
       const text = el("span", "");
@@ -798,12 +921,20 @@
       const action = locked.loggingIn
         ? el("span", "muted", "Waiting for the login…")
         : button("primary", `Log in to ${locked.cluster}`, { type: "login", cluster: locked.cluster });
-      body.append(fullWidthRow("notice", text, action));
+      rows.push(fullWidthRow("notice", text, action));
     }
+    return rows;
+  }
 
-    grid.append(head, foldArea("rows-fold", body), foldArea("targets-fold", dropTargets()));
-    wrapper.append(grid);
-    return wrapper;
+  /** Makes `nodes` the children of `parent`, in order, and moves only the ones out of place. */
+  function patchChildren(parent, nodes) {
+    const kept = new Set(nodes);
+    for (const child of [...parent.children]) if (!kept.has(child)) child.remove();
+    let cursor = parent.firstElementChild;
+    for (const node of nodes) {
+      if (node === cursor) cursor = cursor.nextElementSibling;
+      else parent.insertBefore(node, cursor);
+    }
   }
 
   /** A box the drag fades and swaps, around `content`. */
@@ -846,12 +977,18 @@
     app.style.setProperty("--indent-step", `${INDENT_STEP}px`);
     const bar = toolbar(message.refreshing);
     const error = message.error && el("p", "notice error", `ctun failed: ${message.error}`);
-    // One swap: emptying the page first would shrink it to the toolbar and reset the scroll to the top.
-    app.replaceChildren(...[bar, error, table()].filter(Boolean));
+    const previousDetails = new Map([...app.querySelectorAll(".details-row")].map((node) => [node.dataset.rowKey, node]));
+    const table = updateTable(previousDetails);
+    // Only what is around the table is replaced: taking the table out would lay out every row again.
+    for (const node of [...app.children]) if (node !== table) node.remove();
+    app.prepend(...[bar, error].filter(Boolean));
+    if (!table.isConnected) app.append(table);
     followToolbarHeight(bar);
     app.setAttribute("aria-busy", String(message.refreshing));
     renderColumnMenu();
+    rollChangedDetails(previousDetails, before !== undefined);
     if (before) animateChanges(before);
+    holdAnimationsThroughNextFrame();
     restoreFocus(focusedKey);
     scrollToRevealed(message.reveal);
   }

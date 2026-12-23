@@ -3,6 +3,7 @@ out/test/**
 **/*.map
 .vscode/**
 .vscode-test/**
+.claude/**
 node_modules/**
 tsconfig.json
 .gitignore
@@ -10,5 +11,6 @@ PUBLISHING.md
 .github/**
 .gitattributes
 docs/plans/**
+docs/TODO.md
 .githooks/**
 docs/images/**

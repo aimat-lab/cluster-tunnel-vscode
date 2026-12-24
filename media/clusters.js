@@ -5,6 +5,8 @@
   // eslint-disable-next-line no-undef
   const vscode = acquireVsCodeApi();
   const app = /** @type {HTMLElement} */ (document.getElementById("app"));
+  const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+  const BAR_CHART_PATH = "M2 9h3v5H2zM6.5 2h3v12h-3zM11 6h3v8h-3z";
   const STATE_TEXT = { live: "connected", loggingIn: "logging in", loggedOut: "logged out" };
   /** The cluster being dragged; dataTransfer can't be read during dragover. */
   let dragged = "";
@@ -32,6 +34,19 @@
     const node = el("button", className, text);
     node.type = "button";
     node.addEventListener("click", () => vscode.postMessage(atClick(message)));
+    return node;
+  }
+
+  function usageButton() {
+    const node = button("usage-button", undefined, { type: "showUsage" });
+    const icon = document.createElementNS(SVG_NAMESPACE, "svg");
+    icon.setAttribute("viewBox", "0 0 16 16");
+    icon.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NAMESPACE, "path");
+    path.setAttribute("d", BAR_CHART_PATH);
+    icon.append(path);
+    node.append(icon, "Cluster usage");
+    node.title = "Where your job hours went and how long your jobs waited";
     return node;
   }
 
@@ -150,6 +165,7 @@
     if (model.clusters.length === 0) {
       nodes.push(el("p", "muted", model.loaded ? "No clusters in your ctun config." : "Loading clusters…"));
     }
+    if (model.clusters.length > 0) nodes.push(usageButton());
     nodes.push(...model.clusters.map(clusterCard));
     app.replaceChildren(...nodes);
     app.removeAttribute("aria-busy");

@@ -21,6 +21,7 @@ import {
 import { StateGroupId, stateGroup } from "./jobStates";
 import type { HiddenProjects } from "./hiddenProjects";
 import { normalizeProject, selfAndAncestors } from "./projectTree";
+import type { JobHistory } from "./usage/jobHistory";
 import type { Monitor } from "./windowBounds";
 import { webviewHtml } from "./webviewHtml";
 
@@ -37,6 +38,7 @@ export interface JobsPanelServices {
   knownProjects: () => string[];
   columnLayout: ColumnLayoutStore;
   loadChanges: (cluster: string, workdir: string, fromCommit: string, toCommit: string) => Promise<ChangesState>;
+  jobHistory: JobHistory;
 }
 
 /** Messages the webview sends; it never gets data any other way than `postMessage`. */
@@ -351,7 +353,10 @@ export class JobsPanel {
     try {
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: progressTitle }, async () => {
         for (const [cluster, jobIds] of jobIdsByCluster) {
-          await ctun.editJobs(cluster, jobIds, edit);
+          const [record] = await ctun.editJobs(cluster, jobIds, edit);
+          if (edit.project !== undefined) {
+            await this.services.jobHistory.setProject(cluster, jobIds, projectOf(record));
+          }
         }
       });
       return true;

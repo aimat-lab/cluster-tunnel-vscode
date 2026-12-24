@@ -24,3 +24,7 @@ Plan for the rest: [plans/wsl-login-speed-skill.md](plans/wsl-login-speed-skill.
     24h 1.6 s, projects of all time 2.3 s. VS Code's own start comes on top, not measured.
   - Fix: show the last known data at once, marked with its age, and refresh behind it.
 - [x] **Show in the Setup view when the Claude skill is outdated** (part D).
+
+- [ ] **Show the cluster usage**: job hours and queue waits as plots on a dashboard. Plan:
+  [plans/cluster-usage-window.md](plans/cluster-usage-window.md). Open: the check on the real
+  clusters.

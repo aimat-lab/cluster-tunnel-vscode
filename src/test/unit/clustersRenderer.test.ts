@@ -43,6 +43,15 @@ test("a logged-out cluster gets a Log in button; one logging in gets it disabled
   assert.deepStrictEqual([waiting.textContent, waiting.disabled], ["Logging in…", true]);
 });
 
+test("the button above the clusters opens the usage, and is not there without clusters", () => {
+  const { app, sent } = render(MODEL);
+  const usage = app.querySelector("button")!;
+  assert.strictEqual(usage.textContent, "Cluster usage");
+  usage.click();
+  assert.deepStrictEqual(sent.at(-1), { type: "showUsage" });
+  assert.strictEqual(render({ ...MODEL, clusters: [] }).app.querySelector("button"), null);
+});
+
 test("a live cluster shows its details, a budget bar, Log out and links", () => {
   const { sent, card } = render(MODEL);
   const haicore = card("haicore");

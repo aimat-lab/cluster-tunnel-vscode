@@ -72,6 +72,15 @@ the state of each submitted job.
 
 ![Commands tab](docs/images/commands-tab.png)
 
+### See your cluster usage
+
+The **Cluster usage** tab (the button above the clusters, needs ctun 0.12) shows
+where your job hours went and how long your jobs waited in the queue: per day, project,
+cluster, weekday or time limit. Its dashboard splits like tmux. Drag a line to resize,
+drag a pane by its bar to move it, and use the pencil to choose its plot, cluster and
+project, or the time limits that divide "Wait by time limit". Fetched jobs stay on your
+PC, so the plots also show while a cluster is not connected.
+
 ### W&B training metrics
 
 Turn on the W&B add-on to see each job's epoch and metrics next to it. Your

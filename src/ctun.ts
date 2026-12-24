@@ -81,6 +81,14 @@ export interface Job {
   nodes: string;
   /** Start time; for a pending job Slurm's estimate, or `N/A` while it has none. Absent from older ctun. */
   start?: string;
+  /** These five are "" when unknown and absent from ctun older than 0.12; times are as `start`. */
+  submit?: string;
+  /** When the job could have started: after its dependencies and its `--begin` time. */
+  eligible?: string;
+  /** "" for an active job. */
+  end?: string;
+  cpus?: string;
+  gpus?: string;
   name: string;
   /** Present when ctun keeps job records for the cluster; null when this job has none. */
   record?: JobRecord | null;
@@ -97,6 +105,8 @@ export interface ClusterJobsEntry {
   /** Records of the window whose job squeue/sacct no longer list. */
   records_without_job?: JobRecord[];
   records_error?: string | null;
+  /** Why finished jobs are missing; absent from ctun older than 0.12. */
+  accounting_error?: string | null;
 }
 
 /** The whole output of `ctun jobs list --json`. */
@@ -186,6 +196,8 @@ export class CtunError extends Error {
 export const DEFAULT_TIMEOUT_MS = 60_000;
 /** `jobs edit` and `projects rename` read, check and write each job's record over SSH: a few round trips per job. */
 const EDIT_TIMEOUT_PER_JOB_MS = 10_000;
+/** ctun stops reading a cluster's job list after 120 s, and then its job records after another 120 s. */
+const LONG_JOB_LIST_TIMEOUT_MS = 2 * 120_000;
 
 /** Node stops a program whose output passes its limit, by default 1 MiB: about 900 jobs. */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -219,6 +231,12 @@ export class Ctun {
   /** `since` is a ctun duration such as `24h`; `0` skips finished jobs. */
   jobs(since: string): Promise<JobsReport> {
     return this.json<JobsReport>(["jobs", "list", "--json", "--since", since]);
+  }
+
+  /** The jobs of `cluster` alone, with those finished in the last `sinceMinutes`, which may be months. */
+  clusterJobs(cluster: string, sinceMinutes: number): Promise<JobsReport> {
+    const timeoutMs = this.timeoutMs + LONG_JOB_LIST_TIMEOUT_MS;
+    return this.json<JobsReport>([...target(cluster), "jobs", "list", "--json", "--since", `${sinceMinutes}m`], { timeoutMs });
   }
 
   /** Every job of `project` and of those nested in it, however old; from a ctun older than 0.12 every job of all time. */

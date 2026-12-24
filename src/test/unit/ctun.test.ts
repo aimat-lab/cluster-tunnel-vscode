@@ -13,6 +13,11 @@ test("passes the arguments to ctun and parses its JSON", async () => {
   assert.deepStrictEqual(report, ["jobs", "list", "--json", "--since", "24h"]);
 });
 
+test("lists one cluster's jobs, with more time than other calls get", async () => {
+  const report = await fakeCtun("echo-args", 1).clusterJobs("haicore", 65);
+  assert.deepStrictEqual(report, ["-t", "haicore", "jobs", "list", "--json", "--since", "65m"]);
+});
+
 test("lists the jobs of a project, or every job with a ctun that has no --project", async () => {
   assert.deepStrictEqual(await fakeCtun("echo-args").projectJobs("-htfm/mh"), ["jobs", "list", "--json", "--project=-htfm/mh"]);
   assert.deepStrictEqual(await fakeCtun("no-project-option").projectJobs("htfm"), ["jobs", "list", "--json", "--since", "520w"]);

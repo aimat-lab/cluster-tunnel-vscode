@@ -3,7 +3,16 @@
 All notable changes to the ctun VS Code extension. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.3.0] - 2026-12-23
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- **Cluster usage**, a button above the clusters, opens a tab that shows where your job
+  hours went and how long your jobs waited, on every cluster, for the last 7 to 180 days or
+  your own dates. Six plots: hours per day, total hours, wait distribution, wait by
+  submission time, wait by time limit and time limit use. Its dashboard splits like tmux:
+  drag the lines and the panes, and give each pane its own plot, cluster and project. The
+  time limits that divide "wait by time limit" are yours to set. Needs ctun 0.12.
 
 ### Changed
 

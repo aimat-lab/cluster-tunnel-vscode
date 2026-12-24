@@ -64,6 +64,12 @@
         "icon": "$(table)"
       },
       {
+        "command": "ctun.showUsage",
+        "title": "Show Cluster Usage",
+        "category": "ctun",
+        "icon": "$(graph)"
+      },
+      {
         "command": "ctun.showCommands",
         "title": "Show Commands Sent",
         "category": "ctun",
@@ -183,12 +189,12 @@
         {
           "command": "ctun.refresh",
           "when": "view == ctun.clusters",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "ctun.openConfig",
           "when": "view == ctun.clusters",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "ctun.newProject",

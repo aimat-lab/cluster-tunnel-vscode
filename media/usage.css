@@ -1,0 +1,383 @@
+/* Colors come from VS Code's --vscode-* variables, except those of the plots, which have a set per theme below. */
+:root {
+  --muted: var(--vscode-descriptionForeground, #9d9d9d);
+  --error: var(--vscode-errorForeground, #f48771);
+  --background: var(--vscode-editor-background);
+  --border: var(--vscode-contrastBorder, var(--vscode-editorGroup-border, var(--vscode-panel-border, #2b2b2b)));
+  --accent: var(--vscode-focusBorder, #0078d4);
+  --hover: var(--vscode-toolbar-hoverBackground, rgb(128 128 128 / 20%));
+  --bar: color-mix(in srgb, var(--vscode-foreground) 5%, var(--background));
+  --panel: var(--vscode-editorWidget-background, var(--background));
+  --panel-border: var(--vscode-editorWidget-border, var(--vscode-widget-border, var(--border)));
+  --field: var(--vscode-dropdown-background, var(--background));
+  --field-text: var(--vscode-dropdown-foreground, var(--vscode-foreground));
+  --field-border: var(--vscode-dropdown-border, var(--border));
+  /* The dashes and handles of the dashboard, and the axes: visible, but behind the data. */
+  --line: var(--vscode-contrastBorder, color-mix(in srgb, var(--vscode-foreground) 25%, var(--background)));
+  --axis: color-mix(in srgb, var(--vscode-foreground) 45%, var(--background));
+  --grid: color-mix(in srgb, var(--vscode-foreground) 9%, var(--background));
+  --gutter: 20px;
+}
+
+/* Dark and high contrast. */
+body {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --unassigned: #8a8a8a;
+  --other: #c4c4c4;
+  --completed: var(--series-1);
+  --failed: #dc3c3d;
+  --timed-out: #fbb315;
+  --cancelled: #8a8a8a;
+  --running: var(--series-6);
+  --heat-0: #0e3d7e;
+  --heat-1: #1757ac;
+  --heat-2: #2370cd;
+  --heat-3: #519ced;
+  --heat-4: #9dc8f7;
+  --heat-low-text: #ffffff;
+  --heat-high-text: #0b0b0b;
+}
+body.vscode-light,
+body.vscode-high-contrast-light {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --unassigned: #8a8a8a;
+  --other: #4d4d4d;
+  --failed: #d13438;
+  --heat-0: #cfe3fb;
+  --heat-1: #9dc8f7;
+  --heat-2: #63a8f0;
+  --heat-3: #1f68c1;
+  --heat-4: #0e3d7e;
+  --heat-low-text: #0b0b0b;
+  --heat-high-text: #ffffff;
+}
+
+.color-series-1 { --color: var(--series-1); }
+.color-series-2 { --color: var(--series-2); }
+.color-series-3 { --color: var(--series-3); }
+.color-series-4 { --color: var(--series-4); }
+.color-series-5 { --color: var(--series-5); }
+.color-series-6 { --color: var(--series-6); }
+.color-series-7 { --color: var(--series-7); }
+.color-series-8 { --color: var(--series-8); }
+.color-unassigned { --color: var(--unassigned); }
+.color-other { --color: var(--other); }
+.color-completed { --color: var(--completed); }
+.color-failed { --color: var(--failed); }
+.color-timed-out { --color: var(--timed-out); }
+.color-cancelled { --color: var(--cancelled); }
+.color-running { --color: var(--running); }
+.heat-0 { --color: var(--heat-0); --cell-text: var(--heat-low-text); }
+.heat-1 { --color: var(--heat-1); --cell-text: var(--heat-low-text); }
+.heat-2 { --color: var(--heat-2); --cell-text: var(--heat-low-text); }
+.heat-3 { --color: var(--heat-3); --cell-text: var(--heat-high-text); }
+.heat-4 { --color: var(--heat-4); --cell-text: var(--heat-high-text); }
+.heat-none { --color: var(--grid); }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+/* The window's height is shared out; only a very low window scrolls. */
+main { display: flex; flex-direction: column; height: 100vh; min-height: 440px; min-width: 0; }
+p, h1 { margin: 0; }
+.muted { color: var(--muted); }
+.error { color: var(--error); }
+
+button { font-family: inherit; font-size: inherit; color: inherit; cursor: pointer; }
+button:disabled, button[aria-disabled="true"] { cursor: default; opacity: 0.4; }
+:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.icon { display: block; flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+.icon-grip { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+
+.icon-button { flex: none; padding: 4px; border: 0; border-radius: 4px; background: none; }
+.icon-button:hover:enabled { background: var(--hover); }
+.icon-button[aria-expanded="true"] { background: var(--vscode-inputOption-activeBackground, var(--hover)); }
+
+.secondary {
+  padding: 3px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, var(--hover));
+  color: var(--vscode-button-secondaryForeground, inherit);
+}
+.secondary:hover:enabled { background: var(--vscode-button-secondaryHoverBackground, var(--hover)); }
+
+/* The tabs. */
+.tabs { display: flex; flex: none; flex-wrap: wrap; gap: 0 22px; padding: 0 var(--gutter); border-bottom: 1px solid var(--border); }
+.tab { padding: 10px 0 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+.tab:hover { color: var(--vscode-foreground); }
+.tab[aria-current] { border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--accent)); color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground)); }
+
+/* The toolbar. */
+.toolbar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px var(--gutter); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.refresh { display: flex; flex: none; margin-left: auto; align-self: flex-start; align-items: center; gap: 10px; white-space: nowrap; }
+.field { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.input {
+  min-width: 0;
+  max-width: 200px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--field-text);
+  font: inherit;
+}
+.input:invalid { border-color: var(--vscode-inputValidation-errorBorder, #be1100); }
+body:not(.vscode-light, .vscode-high-contrast-light) .input { color-scheme: dark; }
+
+.status { flex: none; padding: 0 var(--gutter) 8px; font-size: 12px; }
+.status span + span::before { content: "·"; margin: 0 8px; color: var(--muted); }
+.placeholder { margin: auto; padding: var(--gutter); text-align: center; }
+.placeholder-text { margin-bottom: 4px; font-size: 1.15em; }
+
+/* The dashboard: the script sets each pane's place, in percent, as --left, --top, --width and --height. */
+.dashboard { position: relative; flex: 1; min-height: 0; border-top: 1px solid var(--line); overflow: hidden; }
+.pane {
+  position: absolute;
+  left: var(--left);
+  top: var(--top);
+  width: var(--width);
+  height: var(--height);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  container: pane / size;
+}
+.pane.dragged { opacity: 0.4; }
+.pane-bar { display: flex; flex: none; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 8px; background: var(--bar); cursor: grab; touch-action: none; user-select: none; }
+.pane-title { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pane-scope { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-actions { display: flex; flex: none; gap: 2px; }
+.dragging-pane, .dragging-pane .pane-bar { cursor: grabbing; }
+.drop-zone {
+  position: absolute;
+  z-index: 5;
+  left: var(--left);
+  top: var(--top);
+  width: var(--width);
+  height: var(--height);
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  pointer-events: none;
+}
+
+.edit-panel {
+  position: absolute;
+  z-index: 4;
+  top: 32px;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 280px;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 38px);
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px var(--vscode-widget-shadow, rgb(0 0 0 / 36%));
+}
+.edit-panel .field-name { flex: none; width: 58px; }
+.edit-panel .input { flex: 1; max-width: none; }
+
+.empty-pane { position: relative; display: flex; flex: 1; min-height: 0; margin: 10px; border: 2px dashed var(--line); border-radius: 6px; overflow: auto; }
+.empty-pane > .icon-button { position: absolute; top: 4px; right: 4px; }
+.add-plot { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; color: var(--muted); }
+.add-plot .icon { width: 28px; height: 28px; stroke-width: 1; }
+.add-plot:hover { color: var(--vscode-foreground); }
+.plot-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: 340px; min-width: 0; margin: auto; padding: 6px 8px; }
+.plot-picker-head { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; margin-bottom: 2px; padding-right: 26px; font-weight: 600; }
+.plot-picker-head .secondary { font-weight: normal; }
+.plot-choice { padding: 5px 10px; border: 1px solid var(--vscode-contrastBorder, transparent); border-radius: 4px; background: var(--bar); text-align: left; }
+.plot-choice:hover { background: var(--vscode-list-hoverBackground, var(--hover)); }
+
+/* A line is 1px wide in a 9px box to grab. */
+.line { position: absolute; z-index: 3; left: var(--left); top: var(--top); width: var(--width); height: var(--height); touch-action: none; }
+.line::before { content: ""; position: absolute; inset: 0; background: var(--line); }
+.line.vertical { width: 9px; transform: translateX(-50%); cursor: col-resize; }
+.line.vertical::before { inset: 0 4px; }
+.line.horizontal { height: 9px; transform: translateY(-50%); cursor: row-resize; }
+.line.horizontal::before { inset: 4px 0; }
+.line:hover::before, .line:active::before, .line:focus-visible::before { background: var(--vscode-sash-hoverBorder, var(--accent)); }
+.line:focus-visible { outline: none; }
+.line.vertical:focus-visible::before { inset: 0 3px; }
+.line.horizontal:focus-visible::before { inset: 3px 0; }
+
+/* One plot over the whole tab. */
+.plot-page { display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 8px var(--gutter) 16px; }
+.plot-page h1 { flex: none; font-size: 1.3em; font-weight: 600; }
+.plot-page .plot { padding: 10px 0 0; }
+.caption { flex: none; max-width: 900px; margin-top: 12px; }
+
+/* A plot: its legend, then a grid of the axis titles, the tick labels and the plot area. */
+.plot { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 6px 18px 8px 8px; }
+.empty-text { margin: auto; padding: 8px; text-align: center; }
+.legend { display: flex; flex: none; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 10px; font-size: 12px; }
+.legend-entry { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; background: var(--color); }
+.plot-frame {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-height: 0;
+  padding-top: 6px;
+}
+/* Rows with names have their value right of the bar; the longest bar can end at the edge of the plot area. */
+.plot-frame.has-names { padding-right: 6.5em; }
+.y-title { min-height: 0; padding-left: 4px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; writing-mode: vertical-rl; transform: rotate(180deg); }
+.x-title { grid-column: 3; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.tick-label { line-height: 1.15; white-space: nowrap; }
+.tick-label.thinned { visibility: hidden; }
+/* The labels share one cell, so the widest sets its width; each moves up from the bottom to its tick. */
+.y-ticks { display: grid; min-height: 0; padding-right: 10px; justify-items: end; }
+.y-ticks .tick-label { position: relative; bottom: var(--at); grid-area: 1 / 1; align-self: end; margin: -1em 0; transform: translateY(calc(50% - 1em)); }
+.y-ticks.names { max-width: 190px; }
+.y-ticks.names .tick-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.x-ticks { position: relative; grid-column: 3; height: 28px; }
+.x-ticks .tick-label { position: absolute; top: 8px; left: var(--at); transform: translateX(-50%); }
+
+.plot-area { position: relative; border: 0 solid var(--axis); border-width: 0 0 1px 1px; }
+.tick-mark, .grid-line, .mark, .mark > span, .hover-area { position: absolute; }
+.tick-mark { background: var(--axis); }
+.tick-mark.x { bottom: -6px; left: var(--at); width: 1px; height: 5px; }
+.tick-mark.y { bottom: var(--at); left: -6px; width: 5px; height: 1px; }
+.grid-line { background: var(--grid); }
+.grid-line.x { top: 0; bottom: 0; left: var(--at); width: 1px; }
+.grid-line.y { right: 0; bottom: var(--at); left: 0; height: 1px; }
+
+/* Marks: positions in percent come from the script, as in `Mark` of src/usage/plotModel.ts. */
+/* Bars that fill their slot keep 2px between them; slim ones have room already. */
+.bar { --max-thickness: 100%; --slot-gap: 2px; background: var(--color); }
+.bar.slim { --slot-gap: 0px; }
+.bar.to-top {
+  bottom: var(--bottom);
+  left: calc(var(--left) + var(--width) / 2);
+  width: min(var(--max-thickness), max(1px, var(--width) - var(--slot-gap)));
+  /* 2px stay free below the next segment. */
+  height: max(1px, var(--height) - 2px);
+  transform: translateX(-50%);
+}
+.bar.to-top.end { height: max(1px, var(--height)); border-radius: 3px 3px 0 0; }
+.bar.to-right {
+  bottom: calc(var(--bottom) + var(--height) / 2);
+  left: var(--left);
+  width: max(1px, var(--width) - 2px);
+  height: min(var(--max-thickness), max(1px, var(--height) - var(--slot-gap)));
+  transform: translateY(50%);
+}
+.bar.to-right.end { width: max(1px, var(--width)); border-radius: 0 3px 3px 0; }
+
+.curve { inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--color); stroke-width: 2; stroke-linejoin: round; }
+.curve path { vector-effect: non-scaling-stroke; }
+
+.interval, .box { top: 0; bottom: 0; left: var(--left); width: 0; }
+.interval > span { left: 0; background: var(--color); transform: translate(-50%, 50%); }
+.interval > .stem { bottom: var(--low); width: 2px; height: calc(var(--high) - var(--low)); transform: translateX(-50%); }
+.interval > .cap { width: 12px; height: 2px; }
+.interval > .cap.high { bottom: var(--high); }
+.interval > .cap.low { bottom: var(--low); }
+.interval > .dot { bottom: var(--center); width: 15px; height: 15px; border: 2px solid var(--background); border-radius: 50%; }
+
+.box { width: min(44px, var(--width)); transform: translateX(-50%); }
+.box > span { left: 0; width: 100%; }
+.box > .whisker { bottom: var(--whisker-low); left: calc(50% - 1px); width: 2px; height: calc(var(--whisker-high) - var(--whisker-low)); background: var(--color); }
+.box > .quartiles { bottom: var(--box-low); height: max(2px, var(--box-high) - var(--box-low)); border-radius: 2px; background: color-mix(in srgb, var(--color) 50%, var(--background)); }
+.box > .median { bottom: var(--median); height: 2px; background: var(--vscode-editor-foreground, var(--vscode-foreground)); transform: translateY(50%); }
+
+.cell {
+  bottom: calc(var(--bottom) + 1px);
+  left: calc(var(--left) + 1px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--width) - 2px);
+  height: calc(var(--height) - 2px);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--color);
+  color: var(--cell-text);
+}
+.label { bottom: var(--bottom); left: calc(var(--left) + 10px); white-space: nowrap; transform: translateY(50%); }
+
+.hover-area { bottom: var(--bottom); left: var(--left); width: var(--width); height: var(--height); }
+.hover-area:hover, .hover-area:focus-visible { background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent); }
+.tooltip {
+  position: absolute;
+  z-index: 2;
+  width: max-content;
+  max-width: min(280px, 100%);
+  padding: 7px 10px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--panel-border));
+  border-radius: 4px;
+  background: var(--vscode-editorHoverWidget-background, var(--panel));
+  color: var(--vscode-editorHoverWidget-foreground, inherit);
+  font-size: 12px;
+  pointer-events: none;
+}
+.tooltip-title { font-weight: 600; }
+.tooltip-line { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+.tooltip-line .swatch { width: 8px; height: 8px; }
+.tooltip-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tooltip-value { padding-left: 10px; white-space: nowrap; }
+
+/* Small panes: what the tooltip or the full size also says goes first. */
+@container pane (max-width: 640px) {
+  .legend-detail { display: none; }
+}
+@container pane (max-width: 340px) {
+  .legend { column-gap: 10px; }
+  .icon-button { padding: 2px; }
+  .pane-actions { gap: 0; }
+  .cell { font-size: 0; }
+  .y-ticks.names { max-width: 90px; }
+}
+@container pane (max-height: 260px) {
+  .x-title { display: none; }
+  /* Two rows; a third is cut off as a whole. */
+  .legend { max-height: calc(2lh + 2px); margin-bottom: 4px; overflow: hidden; }
+  .plot { font-size: 12px; }
+}
+@container pane (max-height: 180px) {
+  .cell { font-size: 0; }
+  .legend { max-height: 1lh; }
+}
+
+/* A narrow window: the panes in one column, and the page scrolls. The script has the same limit. */
+@media (max-width: 700px) {
+  main { height: auto; }
+  .toolbar { flex-wrap: wrap; }
+  .dashboard { overflow: visible; }
+  .pane { position: relative; left: auto; top: auto; width: 100%; height: 320px; border-bottom: 1px solid var(--line); }
+  .pane-bar { cursor: default; touch-action: auto; }
+  .line, .split, .icon-grip { display: none; }
+  .plot-page { height: 440px; flex: none; }
+}

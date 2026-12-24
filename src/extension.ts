@@ -25,10 +25,15 @@ import { SETUP_VIEW_ID, SetupView } from "./setupView";
 import { announceSkillUpdate, customizeNoteWriting, offerSkillInstall } from "./skillCommand";
 import { SkillStatus } from "./skillStatus";
 import { createStatusBar } from "./statusBar";
+import { JobHistory } from "./usage/jobHistory";
+import { UsageLayoutStore } from "./usage/usageLayoutStore";
+import { UsagePanel, UsagePanelServices } from "./usagePanel";
 import type { Monitor } from "./windowBounds";
 
 export function activate(context: vscode.ExtensionContext): void {
   const data = new ClusterData(createCtun, new LastDataFile(context.globalStorageUri.fsPath));
+  const jobHistory = new JobHistory(createCtun, data, context.globalStorageUri.fsPath);
+  const usageLayout = new UsageLayoutStore(context.globalState);
   const addOns = new AddOnRegistry();
   const hiddenProjects = new HiddenProjects(context.globalState);
   const draftProjects = new DraftProjects(context.globalState);
@@ -51,6 +56,8 @@ export function activate(context: vscode.ExtensionContext): void {
     data,
     draftProjects,
     hiddenProjects,
+    jobHistory,
+    usageLayout,
     ctun: createCtun,
     knownProjects: () => projectTree.knownProjects(),
     jobCount: (project) => projectTree.jobCount(project),
@@ -79,8 +86,10 @@ export function activate(context: vscode.ExtensionContext): void {
     knownProjects: () => projectTree.knownProjects(),
     columnLayout: new ColumnLayoutStore(context.globalState),
     loadChanges: (cluster, workdir, fromCommit, toCommit) => loadChanges(createCtun(), cluster, workdir, fromCommit, toCommit),
+    jobHistory,
   };
   const showJobs = () => JobsPanel.show(context.extensionUri, services);
+  const usageServices: UsagePanelServices = { data, jobHistory, layout: usageLayout };
   const commandsServices: CommandsPanelServices = {
     data,
     ctun: createCtun,
@@ -97,6 +106,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     data,
+    jobHistory,
+    usageLayout,
     loginEditor,
     addOns,
     hiddenProjects,
@@ -114,6 +125,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.showJobs", showJobs),
+    vscode.commands.registerCommand("ctun.showUsage", () => UsagePanel.show(context.extensionUri, usageServices)),
     vscode.commands.registerCommand("ctun.showCommands", showCommands),
     vscode.commands.registerCommand("ctun.moveToProject", (row: JobRowContext) => JobsPanel.open?.moveToProject(row.jobKey)),
     vscode.commands.registerCommand("ctun.editNote", (row: JobRowContext) => JobsPanel.open?.editNote(row.jobKey)),

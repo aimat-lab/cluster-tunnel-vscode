@@ -14,6 +14,7 @@ type WebviewMessage =
   | { type: "login"; cluster: string; monitor: Monitor }
   | { type: "logout"; cluster: string }
   | { type: "showJobs" }
+  | { type: "showUsage" }
   | { type: "showCommands"; cluster: string }
   | { type: "move"; cluster: string; before: string | null };
 
@@ -56,6 +57,9 @@ export class ClustersView implements vscode.WebviewViewProvider {
         return;
       case "showJobs":
         await vscode.commands.executeCommand("ctun.showJobs");
+        return;
+      case "showUsage":
+        await vscode.commands.executeCommand("ctun.showUsage");
         return;
       case "showCommands":
         await vscode.commands.executeCommand("ctun.showCommands", message.cluster);

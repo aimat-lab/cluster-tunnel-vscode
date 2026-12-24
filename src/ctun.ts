@@ -1,4 +1,5 @@
 import { execFile, ExecFileException } from "child_process";
+import { ALL_TIME_SINCE } from "./jobsFilters";
 
 /** One row of `ctun status -j`. */
 export interface ClusterStatus {
@@ -9,8 +10,19 @@ export interface ClusterStatus {
   limit: number | null;
   unit: string | null;
   commands: { count: number; last_epoch: number | null };
+  /** Absent from older ctun. */
+  login?: LoginNeeds;
   used: number | null;
   used_error: string | null;
+}
+
+/** What a login to a cluster asks for. */
+export interface LoginNeeds {
+  requires_otp: boolean;
+  requires_password: boolean;
+  budget_unit: string;
+  /** The configured budget of a session; null is no limit. */
+  session_limit: number | null;
 }
 
 /** The record ctun keeps on the cluster for a job; `ctun jobs edit` changes its project and note, never its facts. */
@@ -69,6 +81,14 @@ export interface Job {
   nodes: string;
   /** Start time; for a pending job Slurm's estimate, or `N/A` while it has none. Absent from older ctun. */
   start?: string;
+  /** These five are "" when unknown and absent from ctun older than 0.12; times are as `start`. */
+  submit?: string;
+  /** When the job could have started: after its dependencies and its `--begin` time. */
+  eligible?: string;
+  /** "" for an active job. */
+  end?: string;
+  cpus?: string;
+  gpus?: string;
   name: string;
   /** Present when ctun keeps job records for the cluster; null when this job has none. */
   record?: JobRecord | null;
@@ -85,11 +105,14 @@ export interface ClusterJobsEntry {
   /** Records of the window whose job squeue/sacct no longer list. */
   records_without_job?: JobRecord[];
   records_error?: string | null;
+  /** Why finished jobs are missing; absent from ctun older than 0.12. */
+  accounting_error?: string | null;
 }
 
 /** The whole output of `ctun jobs list --json`. */
 export interface JobsReport {
-  since_minutes: number;
+  /** Null for the jobs of one project, which have no window. */
+  since_minutes: number | null;
   clusters: ClusterJobsEntry[];
 }
 
@@ -133,8 +156,7 @@ export interface CommandLog {
 }
 
 /** The parts of `ctun -t X info --json` the extension uses. */
-export interface ClusterInfo {
-  cluster: string;
+interface ClusterInfo {
   requires_otp: boolean;
   requires_password: boolean;
   budget: { unit: string; session_limit: number | null };
@@ -145,6 +167,7 @@ export type CtunErrorKind =
   | "budget_exhausted"
   | "budget_guard_error"
   | "note_reference_invalid"
+  | "wsl_setup_needed"
   | "timeout"
   | "not_found"
   | "malformed_json"
@@ -156,6 +179,7 @@ const EXIT_CODE_KINDS: Record<number, CtunErrorKind> = {
   11: "budget_exhausted",
   12: "budget_guard_error",
   13: "note_reference_invalid",
+  15: "wsl_setup_needed",
 };
 
 export class CtunError extends Error {
@@ -172,6 +196,11 @@ export class CtunError extends Error {
 export const DEFAULT_TIMEOUT_MS = 60_000;
 /** `jobs edit` and `projects rename` read, check and write each job's record over SSH: a few round trips per job. */
 const EDIT_TIMEOUT_PER_JOB_MS = 10_000;
+/** ctun stops reading a cluster's job list after 120 s, and then its job records after another 120 s. */
+const LONG_JOB_LIST_TIMEOUT_MS = 2 * 120_000;
+
+/** Node stops a program whose output passes its limit, by default 1 MiB: about 900 jobs. */
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 export interface RunOptions {
   timeoutMs?: number;
@@ -202,6 +231,24 @@ export class Ctun {
   /** `since` is a ctun duration such as `24h`; `0` skips finished jobs. */
   jobs(since: string): Promise<JobsReport> {
     return this.json<JobsReport>(["jobs", "list", "--json", "--since", since]);
+  }
+
+  /** The jobs of `cluster` alone, with those finished in the last `sinceMinutes`, which may be months. */
+  clusterJobs(cluster: string, sinceMinutes: number): Promise<JobsReport> {
+    const timeoutMs = this.timeoutMs + LONG_JOB_LIST_TIMEOUT_MS;
+    return this.json<JobsReport>([...target(cluster), "jobs", "list", "--json", "--since", `${sinceMinutes}m`], { timeoutMs });
+  }
+
+  /** Every job of `project` and of those nested in it, however old; from a ctun older than 0.12 every job of all time. */
+  async projectJobs(project: string): Promise<JobsReport> {
+    try {
+      return await this.json<JobsReport>(["jobs", "list", "--json", `--project=${project}`]);
+    } catch (error) {
+      if (error instanceof CtunError && error.stderr.includes("No such option")) {
+        return this.jobs(ALL_TIME_SINCE);
+      }
+      throw error;
+    }
   }
 
   /** Every project in the job records of each live cluster, however old; reads every record. */
@@ -236,8 +283,9 @@ export class Ctun {
     return (await this.run(["--version"])).trim();
   }
 
-  info(cluster: string): Promise<ClusterInfo> {
-    return this.json<ClusterInfo>([...target(cluster), "info", "--json"]);
+  async loginNeeds(cluster: string): Promise<LoginNeeds> {
+    const { requires_otp, requires_password, budget } = await this.json<ClusterInfo>([...target(cluster), "info", "--json"]);
+    return { requires_otp, requires_password, budget_unit: budget.unit, session_limit: budget.session_limit };
   }
 
   /** Runs ctun with `args` and returns its stdout; throws a `CtunError` on failure. */
@@ -248,7 +296,7 @@ export class Ctun {
       const child = execFile(
         file,
         [...launcherArgs, ...args],
-        { encoding: "utf8", timeout: timeoutMs, windowsHide: true },
+        { encoding: "utf8", timeout: timeoutMs, maxBuffer: MAX_OUTPUT_BYTES, windowsHide: true },
         (error, stdout, stderr) => {
           if (!error) {
             resolve(stdout);
@@ -288,7 +336,6 @@ function toCtunError(
   if (error.killed) {
     return new CtunError("timeout", `${command} timed out after ${timeoutMs / 1000} s`, stderr);
   }
-  const exitCode = typeof error.code === "number" ? error.code : undefined;
-  const kind = (exitCode !== undefined && EXIT_CODE_KINDS[exitCode]) || "failed";
-  return new CtunError(kind, `${command} failed (exit ${exitCode ?? "?"}): ${stderr.trim()}`, stderr);
+  const kind = (typeof error.code === "number" && EXIT_CODE_KINDS[error.code]) || "failed";
+  return new CtunError(kind, `${command} failed (exit ${error.code ?? "?"}): ${stderr.trim()}`, stderr);
 }

@@ -4,15 +4,12 @@ import { DetailLine, JobRef, jobRefs } from "./addOns";
 import type { ClusterData } from "./clusterData";
 import { ColumnLayout, ColumnLayoutStore, DEFAULT_COLUMN_LAYOUT, moveColumn, setColumnWidth, toggleColumn } from "./columnLayout";
 import { Ctun, CtunError, JobEdit } from "./ctun";
+import { ALL_CLUSTERS, DEFAULT_FILTERS, effectiveSince, JobsFilters } from "./jobsFilters";
 import {
-  ALL_CLUSTERS,
   buildJobsTable,
   ChangesState,
   ColumnId,
-  DEFAULT_FILTERS,
   DEFAULT_SORT,
-  effectiveSince,
-  JobsFilters,
   JobsSort,
   JobsTableModel,
   projectLabel,
@@ -24,6 +21,8 @@ import {
 import { StateGroupId, stateGroup } from "./jobStates";
 import type { HiddenProjects } from "./hiddenProjects";
 import { normalizeProject, selfAndAncestors } from "./projectTree";
+import type { JobHistory } from "./usage/jobHistory";
+import type { Monitor } from "./windowBounds";
 import { webviewHtml } from "./webviewHtml";
 
 /** Each refresh runs `sacct` on a login node, so not more often than this. */
@@ -39,32 +38,32 @@ export interface JobsPanelServices {
   knownProjects: () => string[];
   columnLayout: ColumnLayoutStore;
   loadChanges: (cluster: string, workdir: string, fromCommit: string, toCommit: string) => Promise<ChangesState>;
+  jobHistory: JobHistory;
 }
 
 /** Messages the webview sends; it never gets data any other way than `postMessage`. */
 type WebviewMessage =
   | { type: "ready" }
+  | { type: "toggleFilters" }
+  | { type: "showAllProjects" }
   | { type: "toggle"; group: StateGroupId }
   | { type: "pickCluster"; cluster: string }
   | { type: "toggleProject"; project: string }
   | { type: "sort"; column: ColumnId }
   | { type: "pickSince"; since: string }
   | { type: "refresh" }
-  | { type: "login"; cluster: string }
+  | { type: "login"; cluster: string; monitor: Monitor }
   | { type: "expand"; key: string }
   | { type: "select"; key: string; extend: "toggle" | "range" }
   | { type: "clearSelection" }
   | { type: "moveToProject" }
   | { type: "dropOnProject"; keys: string[]; project: string }
-  | { type: "setMode"; mode: JobsTableModel["mode"] }
-  | { type: "review"; key: string; action: "confirm" | "edit" | "discard" }
-  | { type: "customizeNoteWriting" }
+  | { type: "editNote"; key: string }
   | { type: "setColumnWidth"; column: ColumnId; width: number }
   | { type: "moveColumn"; column: ColumnId; target: ColumnId }
   | { type: "toggleColumn"; column: ColumnId }
   | { type: "resetColumns" }
   | { type: "loadChanges"; key: string }
-  | { type: "showJob"; key: string }
   | { type: "openUrl"; url: string }
   | { type: "runCommand"; command: string };
 
@@ -73,7 +72,8 @@ export class JobsPanel {
   private static current: JobsPanel | undefined;
 
   private filters: JobsFilters = DEFAULT_FILTERS;
-  private mode: JobsTableModel["mode"] = "jobs";
+  /** Kept while the tab is open. */
+  private filtersOpen = false;
   private readonly expanded = new Set<string>();
   private readonly selected = new Set<string>();
   /** The row a Shift-click selects from: the last one clicked or Ctrl-clicked. */
@@ -130,15 +130,8 @@ export class JobsPanel {
     this.followVisibility();
   }
 
-  /** Switches to the review cards. */
-  showReviews(): void {
-    this.mode = "review";
-    this.post();
-  }
-
   /** Opens one job's details and scrolls to it; no filter, state toggle or hidden project hides it. */
   revealJob(key: string): void {
-    this.mode = "jobs";
     this.expanded.add(key);
     this.reveal = { key, serial: (this.reveal?.serial ?? 0) + 1 };
     const project = this.projectOfRow(key);
@@ -156,6 +149,13 @@ export class JobsPanel {
     switch (message.type) {
       case "ready":
         this.post();
+        return;
+      case "toggleFilters":
+        this.filtersOpen = !this.filtersOpen;
+        this.post();
+        return;
+      case "showAllProjects":
+        await this.services.hiddenProjects.showAll();
         return;
       case "toggle":
         this.setFilters({
@@ -183,16 +183,12 @@ export class JobsPanel {
         await this.refresh("withProjects");
         return;
       case "login":
-        void vscode.commands.executeCommand("ctun.login", message.cluster);
+        void vscode.commands.executeCommand("ctun.login", message.cluster, message.monitor);
         return;
       case "expand":
         this.selected.clear();
         this.selectionAnchor = message.key;
         this.toggleExpanded(message.key);
-        return;
-      case "setMode":
-        this.mode = message.mode;
-        this.post();
         return;
       case "select":
         this.select(message.key, message.extend);
@@ -207,11 +203,8 @@ export class JobsPanel {
       case "dropOnProject":
         await this.moveJobs(message.keys, message.project);
         return;
-      case "review":
-        await this.review(message.key, message.action);
-        return;
-      case "customizeNoteWriting":
-        await vscode.commands.executeCommand("ctun.customizeNoteWriting");
+      case "editNote":
+        await this.editNote(message.key);
         return;
       case "setColumnWidth":
         await this.setColumnLayout(setColumnWidth(this.services.columnLayout.get(), message.column, message.width));
@@ -227,9 +220,6 @@ export class JobsPanel {
         return;
       case "loadChanges":
         await this.loadChanges(message.key);
-        return;
-      case "showJob":
-        this.revealJob(message.key);
         return;
       case "openUrl":
         if (this.shownAddOnLines().some((line) => line.link?.url === message.url)) {
@@ -264,7 +254,7 @@ export class JobsPanel {
       return;
     }
     this.expanded.add(key);
-    this.post();
+    // Its first step posts the opened row: one render, not one more for the add-on lines starting to load.
     void this.loadAddOnLines(key);
   }
 
@@ -314,7 +304,7 @@ export class JobsPanel {
     }
   }
 
-  /** Asks for the job's note and stores it as confirmed, since a human wrote it; an empty note removes it. */
+  /** Asks for the job's note and stores it, marked for ctun as written by a human; an empty note removes it. */
   async editNote(key: string): Promise<void> {
     const [job] = this.jobsOf([key]);
     if (!job) {
@@ -323,22 +313,13 @@ export class JobsPanel {
     const text = await vscode.window.showInputBox({
       title: `Note for job ${job.jobId}`,
       value: job.record?.note ?? "",
-      prompt: "Saved in the job's record on the cluster, as confirmed. Leave it empty to remove the note.",
+      prompt: "Saved in the job's record on the cluster. Leave it empty to remove the note.",
     });
     if (text === undefined) {
       return;
     }
     const edit: JobEdit = text.trim() ? { note: text, confirmNote: true } : { note: "" };
     await this.edit([job], edit, `Saving the note of job ${job.jobId}…`);
-  }
-
-  private async review(key: string, action: "confirm" | "edit" | "discard"): Promise<void> {
-    if (action === "edit") {
-      await this.editNote(key);
-      return;
-    }
-    const edit: JobEdit = action === "confirm" ? { confirmNote: true } : { note: "" };
-    await this.edit(this.jobsOf([key]), edit, action === "confirm" ? "Confirming the note…" : "Removing the note…");
   }
 
   /** Quick pick of the known projects, Unassigned and a new one; undefined when cancelled. */
@@ -372,7 +353,10 @@ export class JobsPanel {
     try {
       await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: progressTitle }, async () => {
         for (const [cluster, jobIds] of jobIdsByCluster) {
-          await ctun.editJobs(cluster, jobIds, edit);
+          const [record] = await ctun.editJobs(cluster, jobIds, edit);
+          if (edit.project !== undefined) {
+            await this.services.jobHistory.setProject(cluster, jobIds, projectOf(record));
+          }
         }
       });
       return true;
@@ -480,20 +464,22 @@ export class JobsPanel {
   }
 
   private model(): JobsTableModel {
-    const { statuses, jobs, loggingIn, updatedAt } = this.services.data;
+    const { statuses, jobs, loggingIn, updatedAt, isLoadingProject } = this.services.data;
     return buildJobsTable({
       statuses,
       report: jobs,
       loggingIn,
       filters: this.filters,
       updatedAt,
-      mode: this.mode,
+      filtersOpen: this.filtersOpen,
       expanded: this.expanded,
       selected: this.selected,
       extras: this.extras,
       collapsedProjects: this.collapsedProjects,
       sort: this.sort,
       hiddenProjects: this.services.hiddenProjects.all(),
+      focusedProject: this.services.hiddenProjects.focused(),
+      loadingProject: isLoadingProject,
       knownProjects: this.services.knownProjects(),
       columnLayout: this.services.columnLayout.get(),
     });

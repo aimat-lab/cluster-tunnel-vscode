@@ -8,28 +8,45 @@ import { loadChanges } from "./codeChanges";
 import { ColumnLayoutStore } from "./columnLayout";
 import { CommandsPanel, CommandsPanelServices } from "./commandsPanel";
 import { Ctun } from "./ctun";
+import { CtunVersion } from "./ctunVersion";
 import { JobsPanel, JobsPanelServices } from "./jobsPanel";
-import { pendingReviews, projectLabel } from "./jobsTable";
+import { projectLabel, UNASSIGNED } from "./jobsTable";
 import { normalizeProject, PROJECT_SEPARATOR } from "./projectTree";
 import { LoginMethod, logIn, logOut } from "./login";
+import { LoginWindow } from "./loginWindow";
+import { LastDataFile } from "./lastData";
 import { BRIDGE_VARIABLE, LoginAnswer, startLoginBridge } from "./loginBridge";
+import { openablePath } from "./wsl";
 import { DRAFT_PROJECTS_STATE_KEY, DraftProjects } from "./draftProjects";
-import { HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
+import { FOCUSED_PROJECT_STATE_KEY, HIDDEN_PROJECTS_STATE_KEY, HiddenProjects } from "./hiddenProjects";
 import { askRenamedProject, ProjectRenameServices, renameProject } from "./projectRename";
 import { DRAFT_PROJECT_INFO, ProjectsView } from "./projectsView";
 import { SETUP_VIEW_ID, SetupView } from "./setupView";
-import { customizeNoteWriting, offerSkillInstall } from "./skillCommand";
+import { announceSkillUpdate, customizeNoteWriting, offerSkillInstall } from "./skillCommand";
+import { SkillStatus } from "./skillStatus";
 import { createStatusBar } from "./statusBar";
+import { JobHistory } from "./usage/jobHistory";
+import { UsageLayoutStore } from "./usage/usageLayoutStore";
+import { UsagePanel, UsagePanelServices } from "./usagePanel";
+import type { Monitor } from "./windowBounds";
 
 export function activate(context: vscode.ExtensionContext): void {
-  const data = new ClusterData(createCtun);
+  const data = new ClusterData(createCtun, new LastDataFile(context.globalStorageUri.fsPath));
+  const jobHistory = new JobHistory(createCtun, data, context.globalStorageUri.fsPath);
+  const usageLayout = new UsageLayoutStore(context.globalState);
   const addOns = new AddOnRegistry();
   const hiddenProjects = new HiddenProjects(context.globalState);
   const draftProjects = new DraftProjects(context.globalState);
   const clusterOrder = new ClusterOrder(context.globalState);
   // These live in globalState, which Settings Sync carries to the user's other machines.
-  context.globalState.setKeysForSync([HIDDEN_PROJECTS_STATE_KEY, DRAFT_PROJECTS_STATE_KEY, CLUSTER_ORDER_STATE_KEY]);
-  const pendingCount = () => pendingReviews(data.jobs).length;
+  context.globalState.setKeysForSync([
+    HIDDEN_PROJECTS_STATE_KEY,
+    FOCUSED_PROJECT_STATE_KEY,
+    DRAFT_PROJECTS_STATE_KEY,
+    CLUSTER_ORDER_STATE_KEY,
+  ]);
+  // Unassigned jobs have no project ctun could list them by, so they stay those of the window.
+  const projectToLoad = () => (hiddenProjects.focused() === UNASSIGNED ? undefined : hiddenProjects.focused());
 
   const clustersView = vscode.window.registerWebviewViewProvider(
     CLUSTERS_VIEW_ID,
@@ -39,6 +56,8 @@ export function activate(context: vscode.ExtensionContext): void {
     data,
     draftProjects,
     hiddenProjects,
+    jobHistory,
+    usageLayout,
     ctun: createCtun,
     knownProjects: () => projectTree.knownProjects(),
     jobCount: (project) => projectTree.jobCount(project),
@@ -53,8 +72,11 @@ export function activate(context: vscode.ExtensionContext): void {
     treeDataProvider: projectTree,
     dragAndDropController: projectTree,
   });
-  const setup = new SetupView(data, addOns, createCtun);
-  const setupView = vscode.window.createTreeView(SETUP_VIEW_ID, { treeDataProvider: setup });
+  const ctunVersion = new CtunVersion(createCtun, ctunPath);
+  const skills = new SkillStatus(ctunVersion);
+  const setupView = vscode.window.createTreeView(SETUP_VIEW_ID, {
+    treeDataProvider: new SetupView(data, addOns, ctunVersion, skills),
+  });
 
   const services: JobsPanelServices = {
     data,
@@ -64,8 +86,10 @@ export function activate(context: vscode.ExtensionContext): void {
     knownProjects: () => projectTree.knownProjects(),
     columnLayout: new ColumnLayoutStore(context.globalState),
     loadChanges: (cluster, workdir, fromCommit, toCommit) => loadChanges(createCtun(), cluster, workdir, fromCommit, toCommit),
+    jobHistory,
   };
   const showJobs = () => JobsPanel.show(context.extensionUri, services);
+  const usageServices: UsagePanelServices = { data, jobHistory, layout: usageLayout };
   const commandsServices: CommandsPanelServices = {
     data,
     ctun: createCtun,
@@ -78,22 +102,31 @@ export function activate(context: vscode.ExtensionContext): void {
     }
   };
 
+  const { loginWindow, registration: loginEditor } = LoginWindow.register(context.extensionUri);
+
   context.subscriptions.push(
     data,
+    jobHistory,
+    usageLayout,
+    loginEditor,
     addOns,
     hiddenProjects,
+    hiddenProjects.onDidChange(() => void data.showProject(projectToLoad())),
     draftProjects,
     clustersView,
     projectsView,
     setupView,
-    createStatusBar(data, pendingCount),
+    skills,
+    skills.onDidChange(() => announceSkillUpdate(createCtun, skills, context.globalState)),
+    setupView.onDidChangeVisibility(({ visible }) => visible && skills.refresh()),
+    createStatusBar(data),
     vscode.commands.registerCommand("ctun.refresh", () => data.refreshWithProjects()),
     vscode.commands.registerCommand("ctun.openConfig", () => openConfig(createCtun())),
-    vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), () => setup.refresh())),
-    vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), () => setup.refresh())),
+    vscode.commands.registerCommand("ctun.installSkill", () => offerSkillInstall(createCtun(), skills)),
+    vscode.commands.registerCommand("ctun.customizeNoteWriting", () => customizeNoteWriting(createCtun(), skills)),
     vscode.commands.registerCommand("ctun.showJobs", showJobs),
+    vscode.commands.registerCommand("ctun.showUsage", () => UsagePanel.show(context.extensionUri, usageServices)),
     vscode.commands.registerCommand("ctun.showCommands", showCommands),
-    vscode.commands.registerCommand("ctun.showReviews", () => showJobs().showReviews()),
     vscode.commands.registerCommand("ctun.moveToProject", (row: JobRowContext) => JobsPanel.open?.moveToProject(row.jobKey)),
     vscode.commands.registerCommand("ctun.editNote", (row: JobRowContext) => JobsPanel.open?.editNote(row.jobKey)),
     vscode.commands.registerCommand("ctun.hideProject", (project: string) => hiddenProjects.hide(project)),
@@ -123,7 +156,12 @@ export function activate(context: vscode.ExtensionContext): void {
       await hiddenProjects.showOnly(project, projectTree.knownProjects());
       showJobs();
     }),
-    vscode.commands.registerCommand("ctun.login", (cluster: string) => logIn(createCtun(), data, cluster, loginMethod())),
+    vscode.commands.registerCommand("ctun.login", (cluster: string, monitor?: Monitor) =>
+      logIn({ ctun: createCtun(), data, loginWindow }, cluster, loginMethod(), {
+        needs: data.statuses.find((status) => status.cluster === cluster)?.login,
+        monitor,
+      }),
+    ),
     vscode.commands.registerCommand("ctun.logout", (cluster: string) => logOut(createCtun(), data, cluster)),
   );
   registerWandbAddOn(context, addOns);
@@ -132,9 +170,13 @@ export function activate(context: vscode.ExtensionContext): void {
       return Promise.resolve(undefined);
     }
     const deadline = Date.now() + request.timeout * 1000;
-    return logIn(createCtun(request.config), data, request.cluster, "vscode", request.session_limit, deadline);
+    return logIn({ ctun: createCtun(request.config), data, loginWindow }, request.cluster, "vscode", {
+      sessionLimit: request.session_limit,
+      deadline,
+    });
   });
-  void data.refresh();
+  void data.start(projectToLoad());
+  void skills.refresh();
 }
 
 /**
@@ -182,9 +224,12 @@ interface JobRowContext {
 }
 
 /** `configPath` makes every call use that config file instead of ctun's default. */
+function ctunPath(): string {
+  return vscode.workspace.getConfiguration("ctun").get<string>("path") || "ctun";
+}
+
 function createCtun(configPath?: string): Ctun {
-  const ctunPath = vscode.workspace.getConfiguration("ctun").get<string>("path") || "ctun";
-  return new Ctun(configPath === undefined ? [ctunPath] : [ctunPath, "--config", configPath]);
+  return new Ctun(configPath === undefined ? [ctunPath()] : [ctunPath(), "--config", configPath]);
 }
 
 function loginMethod(): LoginMethod {
@@ -207,7 +252,7 @@ async function pickLiveCluster(data: ClusterData): Promise<string | undefined> {
 async function openConfig(ctun: Ctun): Promise<void> {
   const configPath = (await ctun.run(["config", "--path"])).trim();
   try {
-    await vscode.window.showTextDocument(vscode.Uri.file(configPath));
+    await vscode.window.showTextDocument(vscode.Uri.file(await openablePath(configPath)));
   } catch {
     void vscode.window.showErrorMessage(`No ctun config at ${configPath}. Create one with \`ctun config --init\`.`);
   }

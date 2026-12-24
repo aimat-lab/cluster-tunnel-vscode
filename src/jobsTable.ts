@@ -4,6 +4,7 @@ import { ColumnId, ColumnLayout, columnLabel, columnWidth, PINNED_COLUMN, shownC
 import { baseState, STATE_GROUPS, StateGroupId, stateGroup } from "./jobStates";
 import {
   isHiddenBy,
+  isInProject,
   leafName,
   nestingDepth,
   normalizeProject,
@@ -12,16 +13,8 @@ import {
   totalsWithNested,
   treeOrder,
 } from "./projectTree";
-
-/** ctun's `--since` has no "unlimited", so ten years stand in for it. */
-export const ALL_TIME_SINCE = "520w";
-
-export const SINCE_OPTIONS = [
-  { value: "24h", label: "Last 24 hours" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: ALL_TIME_SINCE, label: "All time (refresh by hand)" },
-] as const;
+import { ALL_CLUSTERS, filterSummary, JobsFilters, OlderJobsHint, olderJobsHint, SINCE_OPTIONS } from "./jobsFilters";
+import { clockText } from "./timeText";
 
 export { COLUMNS } from "./columnLayout";
 export type { ColumnId } from "./columnLayout";
@@ -31,29 +24,12 @@ export type JobsSort = { column: ColumnId; direction: SortDirection };
 /** Newest start first; queued jobs without an estimate come before all. */
 export const DEFAULT_SORT: JobsSort = { column: "start", direction: "descending" };
 
-export const ALL_CLUSTERS = "all";
 /** The project of a job whose record has none, or of a job without a record. */
 export const UNASSIGNED = "unassigned";
-const FINISHED_GROUPS: readonly StateGroupId[] = ["completed", "failed", "cancelled"];
 const SHORT_COMMIT_LENGTH = 7;
 const NOTE_PREVIEW_LENGTH = 120;
 /** How Slurm prints a known time; it prints `N/A`, `Unknown` or `None` otherwise. */
 const SLURM_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/;
-
-/** What the person picked above the table. */
-export interface JobsFilters {
-  shownGroups: Record<StateGroupId, boolean>;
-  /** One of `SINCE_OPTIONS`; the window for finished jobs. */
-  since: string;
-  /** A cluster name, or `ALL_CLUSTERS`. */
-  cluster: string;
-}
-
-export const DEFAULT_FILTERS: JobsFilters = {
-  shownGroups: { running: true, queued: true, completed: true, failed: true, cancelled: true },
-  since: "7d",
-  cluster: ALL_CLUSTERS,
-};
 
 /** The add-ons' lines for an expanded row; while loading, the labels of the add-ons asked. */
 export type AddOnLinesState = { state: "loading"; labels: string[] } | { state: "loaded"; lines: DetailLine[] };
@@ -73,8 +49,9 @@ export interface TableInputs {
   report: JobsReport | undefined;
   loggingIn: ReadonlySet<string>;
   filters: JobsFilters;
+  /** True while the filter panel is open. */
+  filtersOpen: boolean;
   updatedAt: Date | undefined;
-  mode: "jobs" | "review";
   /** Row keys (`<cluster>/<job id>`) whose details are open. */
   expanded: ReadonlySet<string>;
   /** Row keys picked with Ctrl- or Shift-click, for Move to Project. */
@@ -86,6 +63,10 @@ export interface TableInputs {
   sort: JobsSort;
   /** Projects whose eye is closed in the Projects view; their jobs and those nested below are left out. */
   hiddenProjects: ReadonlySet<string>;
+  /** The project shown alone; the report has all its jobs, but only the window's for Unassigned. */
+  focusedProject: string | undefined;
+  /** True while the older jobs of `focusedProject` are on their way. */
+  loadingProject: boolean;
   /** Every project of all time and every draft: the targets while jobs are dragged. */
   knownProjects: readonly string[];
   columnLayout: ColumnLayout;
@@ -93,23 +74,27 @@ export interface TableInputs {
 
 /** Everything the webview renders; it has no logic of its own. */
 export interface JobsTableModel {
-  mode: "jobs" | "review";
+  /** The filters in a few words, beside the button that opens them. */
+  filterSummary: string[];
+  filtersOpen: boolean;
+  /** True when some project is left out. */
+  canShowAllProjects: boolean;
   /** The shown columns in their order; `width` is undefined for the one that takes the rest. */
   columns: { id: ColumnId; label: string; sort: SortDirection | undefined; width: number | undefined; pinned: boolean }[];
   /** Every column in its order, for the menu that shows and hides them. */
   columnMenu: { id: ColumnId; label: string; shown: boolean; pinned: boolean }[];
   toggles: { id: StateGroupId; label: string; count: number; pressed: boolean }[];
-  since: string;
-  sinceOptions: typeof SINCE_OPTIONS;
+  /** The windows for finished jobs; undefined while a project shows all its jobs. */
+  sinceChoices: { value: string; label: string; pressed: boolean }[] | undefined;
   chips: { id: string; label: string; pressed: boolean }[];
   /** One band per project in tree order, with the jobs directly in it; folded bands hide what is below. */
   groups: ProjectBand[];
   lockedClusters: { cluster: string; loggingIn: boolean }[];
   errors: { cluster: string; message: string }[];
-  showEmpty: boolean;
+  /** Said below the jobs: that more are loading, or that there are none. */
+  bodyNote: string | undefined;
+  olderJobs: OlderJobsHint | undefined;
   updatedText: string;
-  pendingCount: number;
-  reviewCards: ReviewCard[];
   /** Selected rows that are shown; only these are moved. */
   selectedCount: number;
   /** Every project as a folded band, in tree order: shown in place of the table while jobs are dragged. */
@@ -129,13 +114,10 @@ export interface ProjectBand {
   rows: JobRow[];
 }
 
-export type NoteStatus = "unreviewed" | "confirmed";
-
 export interface NoteView {
-  status: NoteStatus;
   text: string;
+  /** One line of it, for the row. */
   preview: string;
-  statusLabel: string;
 }
 
 export interface JobRow {
@@ -176,31 +158,6 @@ export interface JobDetails {
   edits: string[];
 }
 
-export interface ReviewCard {
-  rowKey: string;
-  cluster: string;
-  id: string;
-  name: string;
-  stateLabel: string;
-  project: string;
-  /** Undefined for a record without facts. */
-  submittedText: string | undefined;
-  note: string;
-  /** Every marked reference; ctun refused the note if one was unknown. */
-  references: string[];
-}
-
-/** The `--since` value for ctun: `0` skips `sacct` when no finished jobs are shown. */
-export function effectiveSince(filters: JobsFilters): string {
-  const showsFinished = FINISHED_GROUPS.some((group) => filters.shownGroups[group]);
-  return showsFinished ? filters.since : "0";
-}
-
-/** The marked references in a note, as ctun checks them: `commit:<hash>` and `job:<id>`. */
-export function noteReferences(note: string): string[] {
-  return [...new Set(note.match(/\b(?:commit:[0-9a-fA-F]{7,40}|job:\d+(?:_\d+)?)\b/g) ?? [])];
-}
-
 /** The record's `--project` with `/` as the only level separator. */
 export function projectOf(record: JobRecord | null | undefined): string {
   return normalizeProject(record?.project ?? "") || UNASSIGNED;
@@ -236,33 +193,13 @@ export function allTimeProjectCounts(projects: ProjectsReport | undefined, jobs:
   return counts;
 }
 
-/** Notes no human has confirmed yet, newest submission first. */
-export function pendingReviews(report: JobsReport | undefined): ReviewCard[] {
-  const pending = (report?.clusters ?? []).flatMap((entry) => {
-    const listed = entry.jobs.flatMap((job) => (job.record ? [{ record: job.record, job: job as Job | undefined }] : []));
-    const unlisted = (entry.records_without_job ?? []).map((record) => ({ record, job: undefined }));
-    return [...listed, ...unlisted]
-      .map(({ record, job }) => ({ entry, record, job }))
-      .filter(({ record }) => record.note && !record.note_confirmed);
-  });
-  pending.sort((a, b) => ((a.record.submitted_at ?? "") < (b.record.submitted_at ?? "") ? 1 : -1));
-  return pending.map(({ entry, record, job }) => ({
-    rowKey: rowKey(entry.cluster, record.job_id),
-    cluster: entry.cluster,
-    id: record.job_id,
-    name: record.job_name ?? job?.name ?? "job",
-    stateLabel: job ? stateLabel(job) : "Not listed",
-    project: projectLabel(projectOf(record)),
-    submittedText: record.submitted_at ? formatTime(record.submitted_at) : undefined,
-    note: record.note ?? "",
-    references: noteReferences(record.note ?? ""),
-  }));
-}
-
 export function buildJobsTable(inputs: TableInputs): JobsTableModel {
-  const { statuses, report, filters } = inputs;
+  const { statuses, report, filters, focusedProject } = inputs;
   const isInClusterFilter = (cluster: string) => filters.cluster === ALL_CLUSTERS || filters.cluster === cluster;
-  const isInShownProject = ({ job }: LiveJob) => !isHiddenBy(projectOf(job.record), inputs.hiddenProjects);
+  const isInShownProject = ({ job }: LiveJob) => {
+    const project = projectOf(job.record);
+    return focusedProject === undefined ? !isHiddenBy(project, inputs.hiddenProjects) : isInProject(project, focusedProject);
+  };
   const isShown = (job: Job) => {
     const group = stateGroup(job);
     return group === undefined || filters.shownGroups[group];
@@ -285,11 +222,14 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
     const messages = [entry.error, entry.records_error && `job records: ${entry.records_error}`];
     return messages.flatMap((message) => (message ? [{ cluster: entry.cluster, message }] : []));
   });
-  const reviewCards = pendingReviews(report);
+  const showsWholeProject = focusedProject !== undefined && focusedProject !== UNASSIGNED;
+  const now = inputs.updatedAt ?? new Date();
   const groups = projectBands(rows, filtered, inputs.collapsedProjects);
 
   return {
-    mode: inputs.mode,
+    filterSummary: filterSummary(filters, shownProjectsText(inputs), showsWholeProject, now),
+    filtersOpen: inputs.filtersOpen,
+    canShowAllProjects: focusedProject !== undefined || inputs.hiddenProjects.size > 0,
     columns: shownColumns(inputs.columnLayout).map((column) => ({
       id: column.id,
       label: column.label,
@@ -309,20 +249,20 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
       count: filtered.filter(({ job }) => stateGroup(job) === group.id).length,
       pressed: filters.shownGroups[group.id],
     })),
-    since: filters.since,
-    sinceOptions: SINCE_OPTIONS,
+    sinceChoices: showsWholeProject
+      ? undefined
+      : SINCE_OPTIONS.map(({ value, label }) => ({ value, label, pressed: value === filters.since })),
     chips: [ALL_CLUSTERS, ...statuses.map((status) => status.cluster)].map((id) => ({
       id,
-      label: id === ALL_CLUSTERS ? "All clusters" : id,
+      label: id === ALL_CLUSTERS ? "All" : id,
       pressed: filters.cluster === id,
     })),
     groups,
     lockedClusters,
     errors: clusterErrors,
-    showEmpty: rows.length === 0 && lockedClusters.length === 0,
-    updatedText: inputs.updatedAt ? `Updated ${inputs.updatedAt.toLocaleTimeString()}` : "Loading…",
-    pendingCount: reviewCards.length,
-    reviewCards,
+    bodyNote: bodyNote(inputs, rows.length === 0 && lockedClusters.length === 0),
+    olderJobs: olderJobsHint(filters, showsWholeProject, now),
+    updatedText: inputs.updatedAt ? `Updated ${clockText(inputs.updatedAt)}` : "Loading…",
     selectedCount: groups.flatMap((band) => band.rows).filter((row) => row.selected).length,
     dropTargets: sortProjects(new Set([...inputs.knownProjects, UNASSIGNED])).map((project) => ({
       project,
@@ -330,6 +270,27 @@ export function buildJobsTable(inputs: TableInputs): JobsTableModel {
       depth: project === UNASSIGNED ? 0 : nestingDepth(project),
     })),
   };
+}
+
+/** `All projects`, `2 projects hidden`, or the one shown alone. */
+function shownProjectsText({ focusedProject, hiddenProjects }: TableInputs): string {
+  if (focusedProject !== undefined) {
+    return projectLabel(focusedProject);
+  }
+  if (hiddenProjects.size === 0) {
+    return "All projects";
+  }
+  return hiddenProjects.size === 1 ? "1 project hidden" : `${hiddenProjects.size} projects hidden`;
+}
+
+function bodyNote({ report, focusedProject, loadingProject }: TableInputs, isEmpty: boolean): string | undefined {
+  if (report === undefined) {
+    return "Loading the jobs…";
+  }
+  if (loadingProject && focusedProject !== undefined) {
+    return `Loading every job of ${projectLabel(focusedProject)}…`;
+  }
+  return isEmpty ? "No jobs match these filters." : undefined;
 }
 
 export function rowKey(cluster: string, jobId: string): string {
@@ -460,16 +421,9 @@ function noteView(record: JobRecord): NoteView | undefined {
   if (!text) {
     return undefined;
   }
-  const status: NoteStatus = record.note_confirmed ? "confirmed" : "unreviewed";
-  const statusLabels: Record<NoteStatus, string> = {
-    unreviewed: "Unreviewed draft",
-    confirmed: "Confirmed by you",
-  };
   return {
-    status,
     text,
     preview: text.length > NOTE_PREVIEW_LENGTH ? `${text.slice(0, NOTE_PREVIEW_LENGTH - 1)}…` : text,
-    statusLabel: statusLabels[status],
   };
 }
 
@@ -505,7 +459,7 @@ function details(
       ? {
           id: previous.record.job_id,
           cluster: previous.cluster,
-          stateLabel: previousJob ? stateLabel(previousJob.job) : "not listed in this window",
+          stateLabel: previousJob ? stateLabel(previousJob.job) : "not listed",
           sameCommit,
         }
       : undefined,

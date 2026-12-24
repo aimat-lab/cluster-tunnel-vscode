@@ -5,11 +5,15 @@ import type { DraftProjects } from "./draftProjects";
 import type { HiddenProjects } from "./hiddenProjects";
 import { projectLabel } from "./jobsTable";
 import { normalizeProject } from "./projectTree";
+import type { JobHistory } from "./usage/jobHistory";
+import type { UsageLayoutStore } from "./usage/usageLayoutStore";
 
 export interface ProjectRenameServices {
   data: ClusterData;
   draftProjects: DraftProjects;
   hiddenProjects: HiddenProjects;
+  jobHistory: JobHistory;
+  usageLayout: UsageLayoutStore;
   ctun: () => Ctun;
   knownProjects: () => string[];
   /** The jobs of all time in a project and the projects nested in it. */
@@ -30,7 +34,8 @@ export async function askRenamedProject(project: string): Promise<string | undef
 
 /**
  * After the user's yes, renames `project` and the projects nested in it to `renamed`:
- * in the job records on every live cluster, in the drafts and in the hidden projects.
+ * in the job records on every live cluster, in the job history, the drafts, the hidden projects and
+ * the plots of "Cluster usage".
  */
 export async function renameProject(services: ProjectRenameServices, project: string, renamed: string): Promise<void> {
   const jobCount = services.jobCount(project);
@@ -48,6 +53,7 @@ export async function renameProject(services: ProjectRenameServices, project: st
   }
   await services.draftProjects.rename(project, renamed);
   await services.hiddenProjects.rename(project, renamed);
+  await services.usageLayout.renameProject(project, renamed);
 }
 
 function confirmationDetail(jobCount: number, joinsExisting: boolean, renamed: string): string {
@@ -70,6 +76,9 @@ async function renameInRecords(
       { location: vscode.ProgressLocation.Notification, title: `Renaming ${projectLabel(project)}…` },
       () => services.ctun().renameProject(project, renamed, jobCount),
     );
+    for (const { cluster } of report.clusters.filter((entry) => entry.job_records && !isSkipped(entry))) {
+      await services.jobHistory.renameProject(cluster, project, renamed);
+    }
     warnAboutSkippedClusters(report, project);
     return true;
   } catch (error) {
@@ -83,9 +92,13 @@ async function renameInRecords(
   }
 }
 
+function isSkipped(entry: ProjectRenameReport["clusters"][number]): boolean {
+  return !entry.live || entry.error !== null;
+}
+
 function warnAboutSkippedClusters(report: ProjectRenameReport, project: string): void {
   const skipped = report.clusters
-    .filter((entry) => entry.job_records && (!entry.live || entry.error !== null))
+    .filter((entry) => entry.job_records && isSkipped(entry))
     .map((entry) => (entry.live ? `${entry.cluster} (${entry.error})` : `${entry.cluster} (tunnel down)`));
   if (skipped.length > 0) {
     void vscode.window.showWarningMessage(

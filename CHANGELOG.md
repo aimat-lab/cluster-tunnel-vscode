@@ -3,6 +3,48 @@
 All notable changes to the ctun VS Code extension. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- **Cluster usage**, a button above the clusters, opens a tab that shows where your job
+  hours went and how long your jobs waited, on every cluster, for the last 7 to 180 days or
+  your own dates. Six plots: hours per day, total hours, wait distribution, wait by
+  submission time, wait by time limit and time limit use. Its dashboard splits like tmux:
+  drag the lines and the panes, and give each pane its own plot, cluster and project. The
+  time limits that divide "wait by time limit" are yours to set. Needs ctun 0.12.
+
+### Changed
+
+- **Log in** asks for the OTP, password and budget in one small window instead of three
+  input boxes, on the monitor you clicked on. After a failed login it stays open and shows why.
+- **Log in** is faster: the window closes as soon as ctun is done, and the cluster shows as
+  connected without waiting for its jobs. With ctun 0.11 the window also opens without
+  asking ctun first.
+- A new or reloaded window shows the last known clusters, jobs and projects at once, with
+  their age beside "Clusters", and refreshes them behind it.
+- The "Claude skill" row in the Setup view shows the skill's version and says when it is
+  older than your ctun; a notification offers the update once per version. On Windows it
+  covers the skill on Windows and in WSL, and one update brings both up to date.
+- On Windows, works with a ctun that runs completely in WSL: **Open ctun Config** opens the
+  file inside WSL, and the Setup view says when ctun still needs its setup there.
+- A click on a project shows all its jobs, however old. Before, the table showed only those
+  of the last 7 days, so an older project looked empty. With ctun older than 0.12 this loads
+  the jobs of all time and takes longer.
+- "Cluster jobs" says since when it lists finished jobs, and its end offers the longer windows.
+- The filters of "Cluster jobs" fold away behind a **Filter** button; the line beside it says
+  what the table shows. "Ended in" is now "Finished", and the columns are in the same place.
+
+### Removed
+
+- The review of agent notes: the "To review" cards, **Review Agent Notes**, Confirm and
+  Discard. The note stays in the job's details, where **Edit** changes it.
+
+### Fixed
+
+- An empty budget now means no limit, as the login says. It used the limit in ctun's config.
+- Long job lists load: above 1 MiB, about 900 jobs, they failed with `exit ?`.
+
 ## [0.2.0] - 2026-11-23
 
 ### Changed

@@ -54,7 +54,7 @@ export class ProjectsView implements vscode.TreeDataProvider<string>, vscode.Tre
   }
 
   getChildren(element?: string): string[] {
-    if (this.data.jobs === undefined || element === ALL_PROJECTS) {
+    if (this.data.windowJobs === undefined || element === ALL_PROJECTS) {
       return [];
     }
     const children = sortProjects(this.totals().keys()).filter((project) => parentProject(project) === element);
@@ -100,8 +100,8 @@ export class ProjectsView implements vscode.TreeDataProvider<string>, vscode.Tre
     }
     item.tooltip =
       project === UNASSIGNED
-        ? `${jobCount} jobs without a project in the "Ended in" window. Show only them.`
-        : `${jobCount} jobs of all time. Show only ${projectLabel(project)}; the table lists the jobs of the "Ended in" window.`;
+        ? `${jobCount} jobs without a project, finished ones only from the window of the "Finished" filter. Show only them.`
+        : `${jobCount} jobs of all time. Show only ${projectLabel(project)}, with all its jobs.`;
     item.description = String(jobCount);
     item.iconPath = new vscode.ThemeIcon("folder");
     const eye = isHiddenBy(project, this.hiddenProjects.all()) ? "hidden" : "shown";
@@ -146,7 +146,7 @@ export class ProjectsView implements vscode.TreeDataProvider<string>, vscode.Tre
 
   /** Jobs per project of all time, counting those in nested projects too; drafts and the projects above them count 0. */
   private totals(): Map<string, number> {
-    const jobCounts = allTimeProjectCounts(this.data.projects, this.data.jobs);
+    const jobCounts = allTimeProjectCounts(this.data.projects, this.data.windowJobs);
     for (const draft of this.draftProjects.all()) {
       jobCounts.set(draft, jobCounts.get(draft) ?? 0);
     }

@@ -5,19 +5,15 @@ import type { JobsReport } from "../../ctun";
 import {
   allTimeProjectCounts,
   buildJobsTable,
-  DEFAULT_FILTERS,
   DEFAULT_SORT,
-  effectiveSince,
   JobRow,
-  JobsFilters,
   JobsSort,
-  noteReferences,
-  pendingReviews,
   RowExtras,
   slurmDurationSeconds,
   TableInputs,
   UNASSIGNED,
 } from "../../jobsTable";
+import { DEFAULT_FILTERS, JobsFilters } from "../../jobsFilters";
 import { DEFAULT_COLUMN_LAYOUT } from "../../columnLayout";
 import { GUARDED_STATUS, JOBS, JOBS_REPORT, LOGGED_OUT_STATUS, recordWithoutFacts, reportWith } from "../fixtures/ctunOutput";
 
@@ -30,13 +26,15 @@ function table(overrides: Partial<Omit<TableInputs, "filters">> & { filters?: Pa
     report: JOBS_REPORT,
     loggingIn: new Set(),
     updatedAt: undefined,
-    mode: "jobs",
+    filtersOpen: false,
     expanded: new Set(),
     selected: new Set(),
     extras: new Map<string, RowExtras>(),
     collapsedProjects: new Set(),
     sort: DEFAULT_SORT,
     hiddenProjects: new Set(),
+    focusedProject: undefined,
+    loadingProject: false,
     knownProjects: [],
     columnLayout: DEFAULT_COLUMN_LAYOUT,
     ...rest,
@@ -115,6 +113,31 @@ test("a hidden project leaves out its jobs and those of the projects nested in i
   assert.deepStrictEqual(shownIds(["htfm", UNASSIGNED]), ["103"]);
 });
 
+test("a project shown alone leaves out every other one, also one the eyes don't hide yet", () => {
+  const model = table({ report: NESTED, focusedProject: "htfm/eval" });
+  assert.deepStrictEqual(rows(model).map((row) => row.id), ["102", "91"]);
+  assert.deepStrictEqual(model.filterSummary, ["htfm › eval", "all its jobs"]);
+  assert.deepStrictEqual([model.sinceChoices, model.olderJobs, model.canShowAllProjects], [undefined, undefined, true]);
+});
+
+test("Unassigned shown alone keeps the window", () => {
+  const model = table({ focusedProject: UNASSIGNED });
+  assert.deepStrictEqual(rows(model).map((row) => row.id), ["90", "92", "93", "94"]);
+  assert.ok(model.sinceChoices && model.olderJobs);
+});
+
+test("says that jobs are loading before it says that there are none", () => {
+  assert.strictEqual(table({ report: undefined }).bodyNote, "Loading the jobs…");
+  const loading = { focusedProject: "old/sweep", loadingProject: true };
+  assert.strictEqual(table(loading).bodyNote, "Loading every job of old › sweep…");
+  assert.strictEqual(table({ statuses: [GUARDED_STATUS], focusedProject: "old/sweep" }).bodyNote, "No jobs match these filters.");
+});
+
+test("the summary counts the hidden projects", () => {
+  const summary = (hidden: string[]) => table({ hiddenProjects: new Set(hidden) }).filterSummary[0];
+  assert.deepStrictEqual([summary([]), summary(["htfm"]), summary(["htfm", "legacy"])], ["All projects", "1 project hidden", "2 projects hidden"]);
+});
+
 test("a sorted column orders the jobs inside each band and marks its header", () => {
   const ids = (sort: JobsSort) =>
     table({ sort }).groups.map((band) => [band.label, band.rows.map((row) => row.id)]);
@@ -168,13 +191,7 @@ test("the cluster chip shows a logged-out cluster as locked", () => {
   const bwuni3 = table({ filters: { cluster: "bwuni3" } });
   assert.deepStrictEqual(rows(bwuni3), []);
   assert.deepStrictEqual(bwuni3.lockedClusters, [{ cluster: "bwuni3", loggingIn: false }]);
-  assert.strictEqual(bwuni3.showEmpty, false);
-});
-
-test("the window goes to ctun unless no finished job is shown", () => {
-  assert.strictEqual(effectiveSince({ ...DEFAULT_FILTERS, since: "7d" }), "7d");
-  const activeOnly = { running: true, queued: true, completed: false, failed: false, cancelled: false };
-  assert.strictEqual(effectiveSince({ ...DEFAULT_FILTERS, since: "7d", shownGroups: activeOnly }), "0");
+  assert.strictEqual(bwuni3.bodyNote, undefined);
 });
 
 test("shows the empty state and per-cluster errors", () => {
@@ -183,33 +200,11 @@ test("shows the empty state and per-cluster errors", () => {
     clusters: [{ cluster: "haicore", live: true, error: "squeue failed", jobs: [], records_error: "scontrol failed" }],
   };
   const model = table({ statuses: [GUARDED_STATUS], report });
-  assert.strictEqual(model.showEmpty, true);
+  assert.strictEqual(model.bodyNote, "No jobs match these filters.");
   assert.deepStrictEqual(model.errors, [
     { cluster: "haicore", message: "squeue failed" },
     { cluster: "haicore", message: "job records: scontrol failed" },
   ]);
-});
-
-/** `JOBS_REPORT` with job 102's note confirmed in its record. */
-const CONFIRMED_102 = reportWith(
-  JOBS.map((job) => (job.jobid === "102" ? { ...job, record: { ...job.record!, note_confirmed: true } } : job)),
-);
-
-test("a note is an unreviewed draft until its record says it is confirmed", () => {
-  const note = (report = JOBS_REPORT, id = "101") => rows(table({ report })).find((row) => row.id === id)!.note;
-  assert.strictEqual(note()?.status, "unreviewed");
-  assert.deepStrictEqual([note(CONFIRMED_102, "102")?.status, note(CONFIRMED_102, "102")?.statusLabel], ["confirmed", "Confirmed by you"]);
-  assert.strictEqual(note(JOBS_REPORT, "103"), undefined);
-});
-
-test("pending reviews include records without a listed job and skip confirmed ones", () => {
-  const all = pendingReviews(JOBS_REPORT);
-  assert.deepStrictEqual(all.map((card) => card.id), ["102", "101", "80"]);
-  assert.deepStrictEqual(all.find((card) => card.id === "101")!.references, ["job:91", "commit:87d86d4"]);
-  assert.strictEqual(all.find((card) => card.id === "80")!.stateLabel, "Not listed");
-
-  assert.deepStrictEqual(pendingReviews(CONFIRMED_102).map((card) => card.id), ["101", "80"]);
-  assert.strictEqual(table().pendingCount, 3);
 });
 
 test("a record without facts gives a project but no code, submitter or previous run", () => {
@@ -222,7 +217,6 @@ test("a record without facts gives a project but no code, submitter or previous 
   );
   assert.match(row.details!.edits[0], / · laptop: project Unassigned → htfm$/);
   assert.strictEqual(table({ report }).groups.find((band) => band.project === "htfm")!.count, 4);
-  assert.strictEqual(pendingReviews(report).find((card) => card.id === "90")!.submittedText, undefined);
 });
 
 test("an edit log line names each changed field", () => {
@@ -274,10 +268,6 @@ test("details carry the add-on lines and the commit list", () => {
   const details = rows(table({ expanded: new Set(["haicore/101"]), extras })).find((row) => row.id === "101")!.details!;
   assert.deepStrictEqual(details.addOnLines, { state: "loaded", lines: [training] });
   assert.deepStrictEqual(details.changes, { state: "loaded", commits: [{ hash: "87d86d4", message: "Fix paths" }] });
-});
-
-test("finds the marked references in a note", () => {
-  assert.deepStrictEqual(noteReferences("job:7 then commit:abcdef1, job:7 again, commit:zz"), ["job:7", "commit:abcdef1"]);
 });
 
 test("computes the elapsed share of the time limit", () => {

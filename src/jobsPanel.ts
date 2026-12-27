@@ -301,6 +301,7 @@ export class JobsPanel {
     const edit = { project: project === UNASSIGNED ? "" : project };
     if (await this.edit(jobs, edit, `Moving ${countText(jobs.length)} to ${projectLabel(project)}…`)) {
       this.selected.clear();
+      this.post();
     }
   }
 

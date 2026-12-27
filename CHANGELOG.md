@@ -3,7 +3,7 @@
 All notable changes to the ctun VS Code extension. The format follows
 [Keep a Changelog](https://keepachangelog.com/).
 
-## [0.3.0] - 2026-12-24
+## [0.3.0] - 2026-12-27
 
 ### Added
 
@@ -49,6 +49,8 @@ All notable changes to the ctun VS Code extension. The format follows
 
 - An empty budget now means no limit, as the login says. It used the limit in ctun's config.
 - Long job lists load: above 1 MiB, about 900 jobs, they failed with `exit ?`.
+- Moving jobs to a project clears the selection right away. The "3 selected" bar stayed until
+  the next refresh.
 
 ## [0.2.0] - 2026-11-23
 

@@ -1,7 +1,7 @@
 import * as assert from "assert";
 import { test } from "node:test";
 import { LoginNeeds } from "../../ctun";
-import { errorText, loginForm, toCredentials } from "../../loginForm";
+import { loginError, loginForm, toCredentials } from "../../loginForm";
 
 const NEEDS: LoginNeeds = { requires_otp: true, requires_password: true, budget_unit: "jobh", session_limit: 100 };
 
@@ -21,9 +21,15 @@ test("an empty OTP is none", () => {
   assert.strictEqual(toCredentials({ otp: "", password: "pw", budget: "" }).otp, null);
 });
 
-test("reads the error out of ctun's box, or takes it as it is", () => {
-  const boxed = " Usage: ctun login\n┌─ Error ───┐\n│ Login to 'x' failed │\n│ or timed out.       │\n└───────────┘\n";
-  assert.strictEqual(errorText(boxed), "Login to 'x' failed or timed out.");
-  assert.strictEqual(errorText("plain error\n"), "plain error");
-  assert.strictEqual(errorText(""), "");
+test("splits the error in ctun's box from ssh's log above it", () => {
+  const boxed = "│ Welcome to x │\ndebug1: Connecting to x\n┌─ Error ───┐\n│ Login to 'x' failed │\n│ or timed out.       │\n└───────────┘\n";
+  assert.deepStrictEqual(loginError(boxed), {
+    message: "Login to 'x' failed or timed out.",
+    sshLog: "│ Welcome to x │\ndebug1: Connecting to x",
+  });
+});
+
+test("without a box, all of the output is the error", () => {
+  assert.deepStrictEqual(loginError("plain error\n"), { message: "plain error", sshLog: "" });
+  assert.deepStrictEqual(loginError(""), { message: "", sshLog: "" });
 });

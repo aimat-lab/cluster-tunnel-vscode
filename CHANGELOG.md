@@ -17,7 +17,8 @@ All notable changes to the ctun VS Code extension. The format follows
 ### Changed
 
 - **Log in** asks for the OTP, password and budget in one small window instead of three
-  input boxes, on the monitor you clicked on. After a failed login it stays open and shows why.
+  input boxes, on the monitor you clicked on. After a failed login it stays open and shows why,
+  with ssh's log under "Details". With ctun 0.12 it names the reason, such as a rejected OTP.
 - **Log in** is faster: the window closes as soon as ctun is done, and the cluster shows as
   connected without waiting for its jobs. With ctun 0.11 the window also opens without
   asking ctun first.

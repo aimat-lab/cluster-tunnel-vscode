@@ -29,7 +29,7 @@ const LOGIN_SCHEME = "ctun-login";
 /** VS Code makes no window with a title bar smaller than 400 × 270. */
 const WINDOW_WIDTH = 400;
 /** Title bar, heading, buttons and room for an error; a field adds `FIELD_HEIGHT`. */
-const HEIGHT_WITHOUT_FIELDS = 199;
+const HEIGHT_WITHOUT_FIELDS = 255;
 const FIELD_HEIGHT = 37;
 
 /**
@@ -99,7 +99,7 @@ export class LoginWindow implements vscode.CustomReadonlyEditorProvider {
       login.attempting = false;
       if (lastOutcome.status === "failed") {
         if (!closed && !login.expired) {
-          void panel.webview.postMessage({ type: "failed", message: lastOutcome.message });
+          void panel.webview.postMessage({ ...lastOutcome, type: "failed" });
           return;
         }
         void vscode.window.showErrorMessage(`Login to ${login.form.cluster} failed: ${lastOutcome.message}`);

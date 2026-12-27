@@ -47,8 +47,21 @@ export function toCredentials(entries: LoginEntries): Credentials {
   };
 }
 
-/** The message inside the box ctun draws around an error, or all of `stderr` when there is no box. */
-export function errorText(stderr: string): string {
-  const boxed = [...stderr.matchAll(/^│(.*)│\s*$/gm)].map((line) => line[1].trim());
-  return boxed.length > 0 ? boxed.join(" ").trim() : stderr.trim();
+/** The top line of the box ctun draws around an error. */
+const ERROR_BOX_TOP = /^[╭┌]─+ Error ─+[╮┐]\s*$/gm;
+
+/** What a failed `ctun login -v` printed: the error in ctun's box, and above it ssh's log. */
+export interface LoginError {
+  message: string;
+  sshLog: string;
+}
+
+/** Without a box, all of `stderr` is the message. */
+export function loginError(stderr: string): LoginError {
+  const boxTop = [...stderr.matchAll(ERROR_BOX_TOP)].at(-1);
+  if (boxTop === undefined) {
+    return { message: stderr.trim(), sshLog: "" };
+  }
+  const boxed = [...stderr.slice(boxTop.index).matchAll(/^│(.*)│\s*$/gm)].map((line) => line[1].trim());
+  return { message: boxed.join(" ").trim(), sshLog: stderr.slice(0, boxTop.index).trim() };
 }

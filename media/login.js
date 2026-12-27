@@ -40,13 +40,13 @@
     budget.placeholder = "no limit";
     budget.min = "0.01";
     budget.step = "any";
-    const error = el("p", "error");
-    error.setAttribute("role", "alert");
+    const failure = el("div", "failure");
+    failure.setAttribute("role", "alert");
     const cancel = button("secondary", "button", "Cancel");
     cancel.addEventListener("click", () => vscode.postMessage({ type: "cancel" }));
     const buttons = el("div", "buttons");
     buttons.append(cancel, button("primary", "submit", "Log in"));
-    node.append(error, buttons);
+    node.append(failure, buttons);
     node.addEventListener("submit", (event) => {
       event.preventDefault();
       submit(node);
@@ -67,7 +67,7 @@
     const entries = { otp: otp?.value ?? "", password: password?.value ?? "", budget: input("budget", form).value };
     if (otp) otp.value = "";
     if (password) password.value = "";
-    showError("");
+    app.querySelector(".failure").replaceChildren();
     setBusy(true);
     vscode.postMessage({ type: "submit", entries });
   }
@@ -78,8 +78,15 @@
     app.querySelector(".primary").textContent = busy ? "Logging in…" : "Log in";
   }
 
-  function showError(message) {
-    app.querySelector(".error").textContent = message;
+  /** Shows why the login failed, with ssh's log folded away below it. */
+  function showFailure({ message, sshLog }) {
+    const failure = app.querySelector(".failure");
+    failure.replaceChildren(el("p", "error", message));
+    if (sshLog) {
+      const details = el("details");
+      details.append(el("summary", "", "Details"), el("pre", "", sshLog));
+      failure.append(details);
+    }
   }
 
   function focusFirstField() {
@@ -90,7 +97,7 @@
     if (event.data.type === "form") render(event.data.form);
     if (event.data.type === "failed") {
       setBusy(false);
-      showError(event.data.message);
+      showFailure(event.data);
       focusFirstField();
     }
   });

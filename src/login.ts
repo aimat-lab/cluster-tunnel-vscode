@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { ClusterData } from "./clusterData";
 import { Ctun, CtunError, LoginNeeds, RunOptions } from "./ctun";
 import type { LoginOutcome } from "./loginBridge";
-import { errorText, LoginForm, loginForm } from "./loginForm";
+import { loginError, LoginForm, loginForm } from "./loginForm";
 import type { LoginAttempt, LoginWindow } from "./loginWindow";
 import type { Monitor } from "./windowBounds";
 
@@ -63,7 +63,7 @@ async function logInWithForm(
     return showFailure(cluster, failureOf(error));
   }
   const logInWith: LoginAttempt = (credentials) =>
-    attempt(data, ctun, cluster, ["--credentials-stdin"], {
+    attempt(data, ctun, cluster, ["--credentials-stdin", "--verbose"], {
       // The secrets go to ctun on stdin only, never in argv or the environment.
       input: JSON.stringify(credentials),
       timeoutMs: deadline === undefined ? LOGIN_TIMEOUT_MS : Math.max(1, deadline - Date.now()),
@@ -111,7 +111,8 @@ function failureOf(error: unknown): LoginFailure {
     throw error;
   }
   // A timeout says nothing on stderr; the error's own message names it.
-  return { status: "failed", message: errorText(error.stderr) || error.message };
+  const { message, sshLog } = loginError(error.stderr);
+  return { status: "failed", message: message || error.message, sshLog };
 }
 
 function showFailure(cluster: string, failure: LoginFailure): LoginFailure {

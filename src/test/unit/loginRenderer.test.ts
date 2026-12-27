@@ -57,6 +57,16 @@ test("a failed login shows why and lets the user try again", () => {
   assert.strictEqual(document.activeElement?.id, "otp");
 });
 
+test("a failed login folds ssh's log away, and another try clears it", () => {
+  const { document, post, logInButton } = render(FORM);
+  post({ type: "failed", message: "wrong OTP", sshLog: "debug1: Connecting" });
+  const details = document.querySelector("details") as HTMLDetailsElement;
+  assert.strictEqual(details.open, false);
+  assert.strictEqual(details.querySelector("pre")?.textContent, "debug1: Connecting");
+  logInButton().click();
+  assert.strictEqual(document.querySelector(".failure")?.textContent, "");
+});
+
 test("Escape cancels", () => {
   const { sent, pressEscape } = render(FORM);
   pressEscape();

@@ -1,14 +1,16 @@
 import type { ClusterStatus, Job } from "./ctun";
-import { activeCounts } from "./jobStates";
+import { ActiveCounts, activeCounts } from "./jobStates";
 
-/** The detail lines the Clusters view shows under a live cluster. */
+/** The texts the Clusters view shows for a live cluster. */
 export interface ClusterSummary {
-  session: string;
+  session: string | undefined;
   budget: string;
   /** Share of the session limit used, 0–1; undefined without a limit or a measurement. */
   budgetFraction: number | undefined;
   commands: string;
   jobs: string;
+  /** Undefined while the jobs are not known. */
+  jobCounts: ActiveCounts | undefined;
 }
 
 /** The jobs ctun reported for one cluster, or the error it hit fetching them. */
@@ -20,11 +22,12 @@ export interface ClusterJobs {
 export function summarize(status: ClusterStatus, clusterJobs: ClusterJobs | undefined): ClusterSummary {
   const fraction = budgetFraction(status);
   return {
-    session: status.session ? `since ${formatEpoch(status.session.start_epoch)}` : "none",
+    session: status.session ? `connected since ${formatEpoch(status.session.start_epoch)}` : undefined,
     budget: budgetText(status),
     budgetFraction: fraction,
-    commands: `${status.commands.count} sent this session`,
+    commands: `Commands sent this session: ${status.commands.count}`,
     jobs: jobsText(clusterJobs),
+    jobCounts: clusterJobs && clusterJobs.error === null ? activeCounts(clusterJobs.jobs) : undefined,
   };
 }
 
@@ -51,10 +54,10 @@ function budgetText(status: ClusterStatus): string {
 
 function jobsText(clusterJobs: ClusterJobs | undefined): string {
   if (clusterJobs === undefined) {
-    return "…";
+    return "loading jobs…";
   }
   if (clusterJobs.error !== null) {
-    return "could not list jobs";
+    return `could not list jobs: ${clusterJobs.error}`;
   }
   const { running, queued } = activeCounts(clusterJobs.jobs);
   return `${running} running · ${queued} queued`;

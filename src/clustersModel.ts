@@ -1,25 +1,28 @@
 import type { ClusterJobs } from "./clusterSummary";
 import { summarize } from "./clusterSummary";
 import type { ClusterStatus } from "./ctun";
+import type { ActiveCounts } from "./jobStates";
 
 export type ClusterState = "live" | "loggingIn" | "loggedOut";
 
-/** A detail row of a live cluster; `action` makes its value a link. */
-export interface ClusterDetail {
-  label: string;
-  value: string;
-  action?: "showJobs" | "showCommands";
-  tooltip?: string;
+/** What a card shows of a live cluster. */
+export interface LiveDetails {
+  jobs: string;
+  /** Undefined while the jobs are not known; `jobs` says why. */
+  jobCounts?: ActiveCounts;
+  budget: string;
+  /** Share of the session budget used, 0–1; undefined without a limit or a measurement. */
+  budgetFraction?: number;
+  commands: string;
 }
 
 /** One cluster card of the Clusters view. */
 export interface ClusterCard {
   name: string;
-  target: string;
+  tooltip: string;
   state: ClusterState;
-  details: ClusterDetail[];
-  /** Share of the session budget used, 0–1; undefined without a limit or a measurement. */
-  budgetFraction?: number;
+  /** Set exactly when `state` is "live". */
+  live?: LiveDetails;
 }
 
 /** What the Clusters webview renders; it gets nothing else. */
@@ -48,24 +51,24 @@ export function buildClustersModel(input: ClustersModelInput): ClustersModel {
 }
 
 function clusterCard(status: ClusterStatus, input: ClustersModelInput): ClusterCard {
-  const card = { name: status.cluster, target: status.target };
+  const card = { name: status.cluster, tooltip: `${status.cluster}\n${status.target}` };
   if (input.loggingIn.has(status.cluster)) {
-    return { ...card, state: "loggingIn", details: [] };
+    return { ...card, state: "loggingIn" };
   }
   if (!status.live) {
-    return { ...card, state: "loggedOut", details: [] };
+    return { ...card, state: "loggedOut" };
   }
-  const clusterJobs = input.jobsOf(status.cluster);
-  const summary = summarize(status, clusterJobs);
+  const summary = summarize(status, input.jobsOf(status.cluster));
   return {
     ...card,
     state: "live",
-    budgetFraction: summary.budgetFraction,
-    details: [
-      { label: "Session", value: summary.session },
-      { label: "Budget", value: summary.budget },
-      { label: "Commands", value: summary.commands, action: "showCommands" },
-      { label: "Jobs", value: summary.jobs, action: "showJobs", tooltip: clusterJobs?.error ?? undefined },
-    ],
+    tooltip: summary.session ? `${card.tooltip}\n${summary.session}` : card.tooltip,
+    live: {
+      jobs: summary.jobs,
+      jobCounts: summary.jobCounts,
+      budget: summary.budget,
+      budgetFraction: summary.budgetFraction,
+      commands: summary.commands,
+    },
   };
 }

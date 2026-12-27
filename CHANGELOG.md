@@ -31,6 +31,10 @@ All notable changes to the ctun VS Code extension. The format follows
 - A click on a project shows all its jobs, however old. Before, the table showed only those
   of the last 7 days, so an older project looked empty. With ctun older than 0.12 this loads
   the jobs of all time and takes longer.
+- Each cluster takes one line in the sidebar. Icons count its running and queued jobs, if any; a
+  click opens "Cluster jobs". A ring shows the used share of the budget; hover over it or
+  click it for the hours. Two more icons open the commands and log out. The tooltip of the
+  name has the full name, the address and the session start.
 - "Cluster jobs" says since when it lists finished jobs, and its end offers the longer windows.
 - The filters of "Cluster jobs" fold away behind a **Filter** button; the line beside it says
   what the table shows. "Ended in" is now "Finished", and the columns are in the same place.

@@ -16,6 +16,8 @@
   const FOLD_MS = 260;
   /** Starts fast and settles gently, like VS Code's own list motion. */
   const FOLD_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+  /** A details row rolled up: no height, no padding, no border. No fade: it would repaint the row every frame. */
+  const DETAILS_ROLLED_UP = { height: "0px", paddingTop: "0px", paddingBottom: "0px", borderBottomWidth: "0px" };
   /** After a fold or a click on a job, renders this soon animate: the answer, and details that load a moment later. */
   const ANIMATED_RENDER_WINDOW_MS = 1500;
   /** Until when a render animates what it changed; 0 for a refresh nobody asked for. */
@@ -47,19 +49,29 @@
     return node;
   }
 
+  /** The monitor this view is on, in screen coordinates. */
+  function monitor() {
+    const { availLeft: left, availTop: top, availWidth: width, availHeight: height } = window.screen;
+    return { left, top, width, height };
+  }
+
+  /** The login window opens on the monitor of the click. */
+  function atClick(message) {
+    return message.type === "login" ? { ...message, monitor: monitor() } : message;
+  }
+
   function button(className, text, message, pressed) {
     const node = el("button", className, text);
     node.type = "button";
     node.dataset.key = JSON.stringify(message);
     if (pressed !== undefined) node.setAttribute("aria-pressed", String(pressed));
-    node.addEventListener("click", () => vscode.postMessage(message));
+    node.addEventListener("click", () => vscode.postMessage(atClick(message)));
     return node;
   }
 
   /** 16 px stroke icons, drawn in the text color. */
   const ICON_PATHS = {
     refresh: "M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5",
-    columns: "M2.5 3.5h11v9h-11zM6.2 3.5v9M9.8 3.5v9",
     chevron: "M6 4l4 4-4 4",
     completed: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM5.3 8.2l1.9 1.9 3.6-3.8",
     failed: "M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2zM5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4",
@@ -90,76 +102,70 @@
     return node;
   }
 
-  function select(id, label, options, onChange) {
-    const wrapper = el("span", "select-group");
-    if (label) {
-      const labelNode = el("label", "select-label", label);
-      labelNode.htmlFor = id;
-      wrapper.append(labelNode);
-    }
-    const node = el("select", "select");
-    node.id = id;
-    node.dataset.key = id;
-    if (!label) node.setAttribute("aria-label", options.find((option) => option.selected)?.label ?? id);
-    for (const option of options) {
-      const optionNode = el("option", "", option.label);
-      optionNode.value = option.value;
-      optionNode.selected = option.selected;
-      node.append(optionNode);
-    }
-    node.addEventListener("change", () => onChange(node.value));
-    wrapper.append(node);
-    return wrapper;
-  }
-
-  /** One row: the title, the state toggles, the window, the cluster, then the review link, the time and the actions. */
+  /** One row: the button that opens the filters, what they show now, the time and Refresh; the open filters below it. */
   function toolbar(refreshing) {
     const bar = el("div", "toolbar");
-    bar.append(el("h1", "", "Cluster jobs"));
+    const row = el("div", "toolbar-row");
+    const toggle = button("filter-toggle", undefined, { type: "toggleFilters" });
+    toggle.setAttribute("aria-expanded", String(model.filtersOpen));
+    toggle.append(icon("chevron", "chevron"), el("span", "", "Filter"));
+    const summary = el("span", "filter-summary", model.filterSummary.join(" · "));
+    summary.title = summary.textContent;
+    row.append(toggle, summary);
+    if (model.canShowAllProjects) row.append(button("link-button", "Show all projects", { type: "showAllProjects" }));
 
-    const toggles = el("div", "toggles");
-    toggles.setAttribute("role", "group");
-    toggles.setAttribute("aria-label", "Which jobs to show");
-    for (const toggle of model.toggles) {
-      const node = button(`toggle group-${toggle.id}`, "", { type: "toggle", group: toggle.id }, toggle.pressed);
-      node.append(el("span", "dot"), el("span", "", toggle.label), el("span", "count", String(toggle.count)));
-      toggles.append(node);
-    }
-    bar.append(toggles, el("span", "separator"));
-    bar.append(
-      select(
-        "since",
-        "Ended in",
-        model.sinceOptions.map((option) => ({ ...option, selected: option.value === model.since })),
-        (since) => vscode.postMessage({ type: "pickSince", since }),
-      ),
-      select(
-        "cluster",
-        undefined,
-        model.chips.map((chip) => ({ value: chip.id, label: chip.label, selected: chip.pressed })),
-        (cluster) => vscode.postMessage({ type: "pickCluster", cluster }),
-      ),
-    );
-
-    bar.append(el("span", "spacer"));
-    if (model.pendingCount > 0) {
-      const noun = model.pendingCount === 1 ? "note" : "notes";
-      bar.append(button("link-button", `${model.pendingCount} ${noun} to review`, { type: "setMode", mode: "review" }));
-    }
-    bar.append(el("span", "muted updated", model.updatedText));
-    const columns = iconButton("columns", "Columns");
-    columns.setAttribute("aria-haspopup", "true");
-    columns.setAttribute("aria-expanded", String(columnMenuAt !== undefined));
-    columns.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const box = columns.getBoundingClientRect();
-      toggleColumnMenu({ x: box.right, y: box.bottom + 4, alignRight: true });
-    });
     const refresh = iconButton("refresh", refreshing ? "Refreshing…" : "Refresh", { type: "refresh" });
     refresh.disabled = refreshing;
     if (refreshing) refresh.classList.add("spinning");
-    bar.append(columns, refresh);
+    row.append(el("span", "spacer"), el("span", "muted updated", model.updatedText), refresh);
+    bar.append(row);
+    if (model.filtersOpen) bar.append(filterPanel());
     return bar;
+  }
+
+  function filterPanel() {
+    const states = model.toggles.map((toggle) => {
+      const node = chip("", { type: "toggle", group: toggle.id }, toggle.pressed);
+      node.classList.add(`group-${toggle.id}`);
+      node.append(el("span", "dot"), el("span", "", toggle.label), el("span", "count", String(toggle.count)));
+      return node;
+    });
+    const windows = model.sinceChoices?.map((choice) => ({ ...choice, message: { type: "pickSince", since: choice.value } }));
+    const clusters = model.chips.map((cluster) => ({ ...cluster, message: { type: "pickCluster", cluster: cluster.id } }));
+    // The pinned column is always shown, so there is nothing to pick.
+    const columns = model.columnMenu
+      .filter((column) => !column.pinned)
+      .map((column) => chip(column.label, { type: "toggleColumn", column: column.id }, column.shown));
+
+    const panel = el("div", "filter-panel");
+    panel.append(
+      ...filterGroup("Status", states),
+      ...filterGroup("Finished", [windows ? segments(windows) : el("span", "muted", "A project shows all its jobs, however old.")]),
+      ...filterGroup("Cluster", [segments(clusters)]),
+      ...filterGroup("Columns", [...columns, button("link-button", "Reset", { type: "resetColumns" })]),
+    );
+    return panel;
+  }
+
+  /** A line of the filter panel: its name and its controls. */
+  function filterGroup(name, controls) {
+    const group = el("div", "filter-controls");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", name);
+    group.append(...controls);
+    return [el("span", "filter-name", name), group];
+  }
+
+  /** A pill that switches one thing on or off. */
+  function chip(text, message, pressed) {
+    return button("chip", text, message, pressed);
+  }
+
+  /** Joined buttons of which one is picked. */
+  function segments(choices) {
+    const node = el("div", "segments");
+    for (const choice of choices) node.append(button("segment", choice.label, choice.message, choice.pressed));
+    return node;
   }
 
   /** The grid's column tracks: px for each column, the rest for Note, or for an empty last track when Note is hidden. */
@@ -230,7 +236,7 @@
     acceptColumnDrops(header, column);
     header.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      toggleColumnMenu({ x: event.clientX, y: event.clientY, alignRight: false });
+      toggleColumnMenu({ x: event.clientX, y: event.clientY });
     });
     return header;
   }
@@ -279,14 +285,12 @@
 
   function renderColumnMenu() {
     document.querySelector(".column-menu")?.remove();
-    app.querySelector('[aria-label="Columns"]')?.setAttribute("aria-expanded", String(columnMenuAt !== undefined));
     if (!columnMenuAt || !model) return;
     const menu = el("div", "column-menu");
     menu.setAttribute("role", "group");
     menu.setAttribute("aria-label", "Shown columns");
     menu.style.top = `${columnMenuAt.y}px`;
-    if (columnMenuAt.alignRight) menu.style.right = `${window.innerWidth - columnMenuAt.x}px`;
-    else menu.style.left = `${columnMenuAt.x}px`;
+    menu.style.left = `${columnMenuAt.x}px`;
     menu.append(el("div", "menu-title", "Shown columns"));
     for (const column of model.columnMenu) {
       const item = el("label", column.pinned ? "menu-item pinned" : "menu-item");
@@ -501,27 +505,107 @@
 
   /**
    * After a render the user asked for, lets the table change gently instead of jumping: rows
-   * that stayed glide from their old place, new rows fade in (details unroll from the top),
-   * and rows that went away fade from where they were. Only rows on screen take part.
+   * that stayed glide from their old place, new rows fade in, and rows that went away fade
+   * from where they were. Only rows on screen take part. Details rows roll on their own.
    */
   function animateChanges(before) {
     const reduced = prefersReducedMotion();
     const timing = { duration: FOLD_MS, easing: FOLD_EASING };
     const after = rowPositions();
+    // Rows under a rolling details row already move with its height; a glide on top would make them wobble.
+    const rolling = [...app.querySelectorAll(".details-row")].filter((node) => currentRoll(node));
+    const rollingTop = Math.min(...rolling.map((node) => node.getBoundingClientRect().top));
     for (const [key, { node, box }] of after) {
+      if (node.classList.contains("details-row")) continue;
       const old = before.get(key);
       if (old) {
+        if (box.top > rollingTop) continue;
         const offset = old.box.top - box.top;
         if (!reduced && Math.abs(offset) > 0.5) node.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], timing);
       } else if (reduced) {
         node.animate([{ opacity: 0 }, { opacity: 1 }], timing);
-      } else if (key.startsWith("details:")) {
-        node.animate([{ opacity: 0, clipPath: "inset(0 0 100% 0)" }, { opacity: 1, clipPath: "inset(0)" }], timing);
       } else {
         node.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], timing);
       }
     }
-    fadeOut(fadingCopies([...before].filter(([key]) => !after.has(key)).map(([, row]) => row)));
+    // A row only pushed off screen is still in the table: it leaves no copy behind.
+    const inTable = new Set([...app.querySelectorAll(".rows-fold .job-rows > *")].map(rowKeyOf));
+    const gone = [...before].filter(([key]) => !inTable.has(key));
+    fadeOut(fadingCopies(gone.map(([, row]) => row)));
+  }
+
+  /**
+   * Rolls a details row open (it grows to its full height) or shut (it shrinks away, then goes).
+   * A row still rolling the other way turns back from where it is.
+   */
+  function rollDetails(node, open) {
+    if (prefersNoAnimation()) return;
+    let roll = currentRoll(node);
+    if (!roll) {
+      const [rolledUp, unrolled] = prefersReducedMotion() ? [{ opacity: 0 }, { opacity: 1 }] : [DETAILS_ROLLED_UP, { height: "auto" }];
+      const keyframes = open ? [rolledUp, unrolled] : [unrolled, rolledUp];
+      // It holds its end until `onfinish` runs: a row shut would otherwise show at full height for a frame.
+      roll = node.animate(keyframes, { id: open ? "roll-open" : "roll-shut", duration: FOLD_MS, easing: FOLD_EASING, fill: "both" });
+    } else if (rollsOpen(roll) !== open) {
+      turnAround(roll);
+    }
+    roll.onfinish = open ? () => roll.cancel() : () => node.remove();
+  }
+
+  /** The roll still moving `node`, if any. */
+  function currentRoll(node) {
+    if (prefersNoAnimation()) return undefined;
+    return node.getAnimations().find((animation) => animation.id.startsWith("roll-") && animation.playState !== "finished");
+  }
+
+  function rollsOpen(roll) {
+    return (roll.id === "roll-open") === (roll.playbackRate > 0);
+  }
+
+  /** Plays a roll the other way from where it stands; `reverse()` alone would jump to the far end of one that has not moved yet. */
+  function turnAround(roll) {
+    const at = roll.currentTime;
+    roll.reverse();
+    roll.currentTime = at;
+  }
+
+  /**
+   * Keeps the motion of details rows across renders: a new one rolls open, one the model dropped
+   * stays under its job and rolls shut, and one rolling either way keeps rolling.
+   */
+  function rollChangedDetails(previousDetails, animate) {
+    const jobRows = new Map([...app.querySelectorAll(".job")].map((node) => [node.dataset.rowKey, node]));
+    for (const node of app.querySelectorAll(".details-row")) {
+      const isNew = !previousDetails.has(node.dataset.rowKey);
+      if (isNew ? animate : currentRoll(node)) rollDetails(node, true);
+    }
+    for (const [key, node] of previousDetails) {
+      const jobRow = jobRows.get(key);
+      if (node.isConnected || !jobRow || !(animate || currentRoll(node))) continue;
+      jobRow.after(node);
+      rollDetails(node, false);
+    }
+  }
+
+  /**
+   * Holds every running animation still until the next frame is on screen. A render that
+   * changes many rows, such as a new sort, makes that frame slow (about 100 ms for a thousand
+   * rows), and the animations would skip ahead by it.
+   */
+  function holdAnimationsThroughNextFrame() {
+    if (prefersNoAnimation()) return;
+    const running = document.getAnimations().filter((animation) => animation.playState === "running");
+    for (const animation of running) animation.pause();
+    // The first callback runs before the slow frame is drawn, the second once it is on screen.
+    requestAnimationFrame(() => requestAnimationFrame(() => running.forEach(resume)));
+  }
+
+  /** Plays a held animation on from where it stands; `play()` alone would rewind one held at its end. */
+  function resume(animation) {
+    if (animation.playState !== "paused") return;
+    const heldAt = animation.currentTime;
+    animation.play();
+    animation.currentTime = heldAt;
   }
 
   /** True where the page cannot animate at all, such as in tests. */
@@ -642,23 +726,6 @@
     return row;
   }
 
-  function reviewButtons(key) {
-    const actions = el("div", "review-actions");
-    actions.append(
-      button("primary", "Confirm", { type: "review", key, action: "confirm" }),
-      button("link-button", "Edit", { type: "review", key, action: "edit" }),
-      button("link-button", "Discard", { type: "review", key, action: "discard" }),
-    );
-    return actions;
-  }
-
-  /** Opens the user's directions that agents follow when they write notes. */
-  function customizeNoteWritingButton() {
-    const node = button("link-button", "Customize note writing…", { type: "customizeNoteWriting" });
-    node.title = "Your own directions for the agents' notes, kept when the skill updates";
-    return node;
-  }
-
   function detailItem(list, term, ...content) {
     const dd = el("dd");
     dd.append(...content);
@@ -667,17 +734,7 @@
 
   function noteDetail(key, note) {
     const wrapper = el("div", "note-detail");
-    wrapper.append(el("p", "note-text", note.text));
-    if (note.status === "unreviewed") {
-      const actions = reviewButtons(key);
-      actions.prepend(el("span", "muted draft-label", "Draft by the agent"));
-      actions.append(customizeNoteWritingButton());
-      wrapper.append(actions);
-    } else {
-      const actions = el("div", "review-actions");
-      actions.append(el("span", "muted draft-label", note.statusLabel), button("link-button", "Edit", { type: "review", key, action: "edit" }));
-      wrapper.append(actions);
-    }
+    wrapper.append(el("p", "note-text", note.text), button("link-button", "Edit", { type: "editNote", key }));
     return wrapper;
   }
 
@@ -745,11 +802,12 @@
 
   /**
    * A job's details: an inset panel on the table's own grid, so each label sits under the
-   * job's ID and each value starts where the second column does.
+   * job's ID and each value starts where the second column does. Takes over `previous`, the
+   * row's node from the last render, so a roll in progress goes on.
    */
-  function detailsRow(row, depth) {
+  function detailsRow(row, depth, previous) {
     const details = row.details;
-    const node = el("div", "details-row");
+    const node = previous ?? el("div", "details-row");
     node.setAttribute("role", "row");
     node.dataset.rowKey = row.key;
     node.style.setProperty("--depth", String(depth));
@@ -769,7 +827,7 @@
       for (const edit of details.edits) edits.append(el("li", "", edit));
       detailItem(list, "Edits", edits);
     }
-    node.append(list);
+    node.replaceChildren(list);
     return node;
   }
 
@@ -786,44 +844,100 @@
     return bar;
   }
 
-  function table() {
+  /**
+   * Brings the shown table up to the model, or makes it. The table stays in the page and only
+   * its changed rows are swapped, so the browser does not lay out every row again.
+   * `previousDetails`: the details rows of the last render, by row key.
+   */
+  function updateTable(previousDetails) {
+    const wrapper = app.querySelector(":scope > .table-wrapper") ?? emptyTable();
+    wrapper.querySelector(".selection-bar")?.remove();
+    if (model.selectedCount > 0) wrapper.prepend(selectionBar());
+    const grid = /** @type {HTMLElement} */ (wrapper.querySelector(".grid"));
+    grid.style.setProperty("--columns", columnTemplate());
+    const head = /** @type {HTMLElement} */ (grid.querySelector(".header-row"));
+    head.replaceChildren(...model.columns.map((column, index) => columnHeader(column, index)));
+    if (hasSpacer()) head.append(el("span", "th"));
+    patchChildren(/** @type {HTMLElement} */ (grid.querySelector(".job-rows")), bodyRows(previousDetails));
+    grid.querySelector(".drop-targets")?.replaceWith(dropTargets());
+    return wrapper;
+  }
+
+  /** The table's frame: the header, the job rows, and the bands a drag folds them into. */
+  function emptyTable() {
     const wrapper = el("div", "table-wrapper");
-    if (model.selectedCount > 0) wrapper.append(selectionBar());
     const grid = el("div", "grid");
     grid.setAttribute("role", "table");
     grid.setAttribute("aria-label", "Cluster jobs");
-    grid.style.setProperty("--columns", columnTemplate());
-
     const head = el("div", "header-row");
     head.setAttribute("role", "row");
-    model.columns.forEach((column, index) => head.append(columnHeader(column, index)));
-    if (hasSpacer()) head.append(el("span", "th"));
-
     const body = el("div", "job-rows");
     body.setAttribute("role", "rowgroup");
+    grid.append(head, foldArea("rows-fold", body), foldArea("targets-fold", el("div", "drop-targets")));
+    wrapper.append(grid);
+    return wrapper;
+  }
+
+  /** The band and job rows of the last render, by key, each with the model it was built from. */
+  let builtRows = new Map();
+
+  /**
+   * The rows of the table's body, in order. A band or job row whose model is the same as in
+   * the last render keeps its node.
+   */
+  function bodyRows(previousDetails) {
+    const built = new Map();
+    const reuse = (key, shown, build) => {
+      const signature = JSON.stringify(shown);
+      const last = builtRows.get(key);
+      const node = last?.signature === signature ? last.node : build();
+      built.set(key, { signature, node });
+      return node;
+    };
+    const columnsShown = [model.columns.map((column) => column.id), hasSpacer()];
+    const rows = [];
     for (const band of model.groups) {
-      body.append(projectBand(band));
-      for (const row of band.rows) {
-        body.append(jobRow(row, band.depth));
-        if (row.details) body.append(detailsRow(row, band.depth));
+      const { rows: bandRows, ...bandShown } = band;
+      rows.push(reuse(`band:${band.project}`, bandShown, () => projectBand(band)));
+      for (const row of bandRows) {
+        const { details, ...rowShown } = row;
+        rows.push(reuse(`job:${row.key}`, [rowShown, band.depth, columnsShown], () => jobRow(row, band.depth)));
+        if (details) rows.push(detailsRow(row, band.depth, previousDetails.get(row.key)));
       }
     }
-    if (model.showEmpty) body.append(fullWidthRow("empty", el("span", "", "No jobs match these filters.")));
+    builtRows = built;
+    if (model.bodyNote) rows.push(fullWidthRow("empty", el("span", "", model.bodyNote)));
     for (const error of model.errors) {
-      body.append(fullWidthRow("notice error", el("span", "", `${error.cluster}: ${error.message}`)));
+      rows.push(fullWidthRow("notice error", el("span", "", `${error.cluster}: ${error.message}`)));
     }
+    if (model.olderJobs) rows.push(olderJobsRow(model.olderJobs));
     for (const locked of model.lockedClusters) {
       const text = el("span", "");
       text.append(el("strong", "", locked.cluster), " has no tunnel. Its jobs are not shown.");
       const action = locked.loggingIn
         ? el("span", "muted", "Waiting for the login…")
         : button("primary", `Log in to ${locked.cluster}`, { type: "login", cluster: locked.cluster });
-      body.append(fullWidthRow("notice", text, action));
+      rows.push(fullWidthRow("notice", text, action));
     }
+    return rows;
+  }
 
-    grid.append(head, foldArea("rows-fold", body), foldArea("targets-fold", dropTargets()));
-    wrapper.append(grid);
-    return wrapper;
+  /** Makes `nodes` the children of `parent`, in order, and moves only the ones out of place. */
+  function patchChildren(parent, nodes) {
+    const kept = new Set(nodes);
+    for (const child of [...parent.children]) if (!kept.has(child)) child.remove();
+    let cursor = parent.firstElementChild;
+    for (const node of nodes) {
+      if (node === cursor) cursor = cursor.nextElementSibling;
+      else parent.insertBefore(node, cursor);
+    }
+  }
+
+  /** Says from when on the list goes, with a button for each longer window. */
+  function olderJobsRow(olderJobs) {
+    const buttons = el("span", "");
+    for (const longer of olderJobs.windows) buttons.append(button("link-button", longer.label, { type: "pickSince", since: longer.since }));
+    return fullWidthRow("older", el("span", "", olderJobs.text), buttons);
   }
 
   /** A box the drag fades and swaps, around `content`. */
@@ -849,45 +963,6 @@
     return body;
   }
 
-  function reviewView() {
-    const section = el("section", "review");
-    const top = el("div", "review-top");
-    top.append(
-      button("link-button", "← All jobs", { type: "setMode", mode: "jobs" }),
-      el("p", "muted", "The agent's notes wait here until you confirm, edit or discard them. Facts from git, Slurm and W&B need no review. Your choice is saved in the job's record on the cluster."),
-      customizeNoteWritingButton(),
-    );
-    section.append(top);
-    if (model.reviewCards.length === 0) {
-      section.append(el("p", "empty-text", "Nothing to review."));
-      return section;
-    }
-    for (const card of model.reviewCards) {
-      const article = el("article", "review-card");
-      const heading = el("div", "review-heading");
-      heading.append(el("strong", "", card.name), " ", el("span", "muted", card.stateLabel));
-      article.append(
-        heading,
-        el("div", "muted small", [`Job ${card.id} on ${card.cluster}`, `project ${card.project}`, card.submittedText && `submitted ${card.submittedText}`].filter(Boolean).join(" · ")),
-        el("p", "note-text", card.note),
-      );
-      if (card.references.length) {
-        const refs = el("ul", "references");
-        for (const reference of card.references) {
-          const item = el("li", "");
-          item.append(el("span", "check", "✓"), " ", el("span", "mono", reference), el("span", "muted", " checked by ctun"));
-          refs.append(item);
-        }
-        article.append(refs);
-      }
-      const actions = reviewButtons(card.rowKey);
-      actions.append(button("link-button", "Show job", { type: "showJob", key: card.rowKey }));
-      article.append(actions);
-      section.append(article);
-    }
-    return section;
-  }
-
   window.addEventListener("message", (event) => {
     const message = event.data;
     if (message.type !== "model") return;
@@ -905,12 +980,18 @@
     app.style.setProperty("--indent-step", `${INDENT_STEP}px`);
     const bar = toolbar(message.refreshing);
     const error = message.error && el("p", "notice error", `ctun failed: ${message.error}`);
-    // One swap: emptying the page first would shrink it to the toolbar and reset the scroll to the top.
-    app.replaceChildren(...[bar, error, model.mode === "review" ? reviewView() : table()].filter(Boolean));
+    const previousDetails = new Map([...app.querySelectorAll(".details-row")].map((node) => [node.dataset.rowKey, node]));
+    const table = updateTable(previousDetails);
+    // Only what is around the table is replaced: taking the table out would lay out every row again.
+    for (const node of [...app.children]) if (node !== table) node.remove();
+    app.prepend(...[bar, error].filter(Boolean));
+    if (!table.isConnected) app.append(table);
     followToolbarHeight(bar);
     app.setAttribute("aria-busy", String(message.refreshing));
     renderColumnMenu();
+    rollChangedDetails(previousDetails, before !== undefined);
     if (before) animateChanges(before);
+    holdAnimationsThroughNextFrame();
     restoreFocus(focusedKey);
     scrollToRevealed(message.reveal);
   }

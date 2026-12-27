@@ -15,7 +15,8 @@ export interface LoginRequest {
   timeout: number;
 }
 
-export type LoginOutcome = { status: "live" } | { status: "cancelled" } | { status: "failed"; message: string };
+/** ctun reads the status and the message; `sshLog` is for the login window. */
+export type LoginOutcome = { status: "live" } | { status: "cancelled" } | { status: "failed"; message: string; sshLog?: string };
 
 /** Turns a request into an outcome; undefined sends ctun to its own popup. */
 export type LoginAnswer = (request: LoginRequest) => Promise<LoginOutcome | undefined>;

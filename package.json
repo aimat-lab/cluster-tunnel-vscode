@@ -2,7 +2,7 @@
   "name": "cluster-tunnel",
   "displayName": "Cluster Tunnel",
   "description": "Shows your HPC clusters and Slurm jobs through the ctun CLI.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "AiMatGroup",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -64,16 +64,16 @@
         "icon": "$(table)"
       },
       {
+        "command": "ctun.showUsage",
+        "title": "Show Cluster Usage",
+        "category": "ctun",
+        "icon": "$(graph)"
+      },
+      {
         "command": "ctun.showCommands",
         "title": "Show Commands Sent",
         "category": "ctun",
         "icon": "$(terminal)"
-      },
-      {
-        "command": "ctun.showReviews",
-        "title": "Review Agent Notes",
-        "category": "ctun",
-        "icon": "$(comment-unresolved)"
       },
       {
         "command": "ctun.moveToProject",
@@ -189,12 +189,12 @@
         {
           "command": "ctun.refresh",
           "when": "view == ctun.clusters",
-          "group": "navigation@1"
+          "group": "navigation@2"
         },
         {
           "command": "ctun.openConfig",
           "when": "view == ctun.clusters",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "ctun.newProject",
@@ -280,6 +280,18 @@
         }
       ]
     },
+    "customEditors": [
+      {
+        "viewType": "ctun.login",
+        "displayName": "Cluster login",
+        "selector": [
+          {
+            "filenamePattern": "ctun-login:/**"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
     "configuration": {
       "title": "ctun",
       "properties": {
@@ -297,7 +309,7 @@
           "default": "vscode",
           "enumDescriptions": [
             "ctun's own login window (tkinter).",
-            "VS Code input boxes; the secrets reach ctun on stdin only."
+            "A small VS Code window; the secrets reach ctun on stdin only."
           ],
           "markdownDescription": "How **Log in** asks for the session budget, password and OTP. Also applies to `ctun login -i` run by agents and terminals of this window."
         },
@@ -331,6 +343,7 @@
     "watch": "tsc -watch -p .",
     "test": "npm run compile && node --test \"out/test/unit/**/*.test.js\"",
     "test:host": "npm run compile && node out/test/host/runTest.js",
+    "film": "npm run compile && node out/film/film.js",
     "package": "vsce package"
   },
   "devDependencies": {
@@ -339,7 +352,9 @@
     "@types/vscode": "~1.100.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.0",
+    "ffmpeg-static": "^5.3.0",
     "jsdom": "^26.1.0",
+    "playwright-core": "^1.66.1",
     "typescript": "~5.9.3"
   }
 }

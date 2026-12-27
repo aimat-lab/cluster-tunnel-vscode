@@ -26,8 +26,13 @@ export function stateGroup(job: Job): StateGroupId | undefined {
   return STATE_GROUPS.find((group) => group.states.includes(state))?.id;
 }
 
+export interface ActiveCounts {
+  running: number;
+  queued: number;
+}
+
 /** Counts a cluster's running and queued jobs. */
-export function activeCounts(jobs: readonly Job[]): { running: number; queued: number } {
+export function activeCounts(jobs: readonly Job[]): ActiveCounts {
   return {
     running: jobs.filter((job) => stateGroup(job) === "running").length,
     queued: jobs.filter((job) => stateGroup(job) === "queued").length,

@@ -13,6 +13,16 @@ test("passes the arguments to ctun and parses its JSON", async () => {
   assert.deepStrictEqual(report, ["jobs", "list", "--json", "--since", "24h"]);
 });
 
+test("lists one cluster's jobs, with more time than other calls get", async () => {
+  const report = await fakeCtun("echo-args", 1).clusterJobs("haicore", 65);
+  assert.deepStrictEqual(report, ["-t", "haicore", "jobs", "list", "--json", "--since", "65m"]);
+});
+
+test("lists the jobs of a project, or every job with a ctun that has no --project", async () => {
+  assert.deepStrictEqual(await fakeCtun("echo-args").projectJobs("-htfm/mh"), ["jobs", "list", "--json", "--project=-htfm/mh"]);
+  assert.deepStrictEqual(await fakeCtun("no-project-option").projectJobs("htfm"), ["jobs", "list", "--json", "--since", "520w"]);
+});
+
 test("passes a job edit as one option per field, so a value may start with a dash", async () => {
   const ctun = fakeCtun("echo-args");
   const moved = await ctun.editJobs("haicore", ["51319", "51322"], { project: "" });
@@ -62,6 +72,11 @@ test("maps any other exit code to failed", async () => {
 
 test("rejects malformed JSON", async () => {
   await assert.rejects(fakeCtun("garbage").status(), { kind: "malformed_json" });
+});
+
+test("reads a job list far above Node's default limit of 1 MiB", async () => {
+  const report: unknown = await fakeCtun("large-json").jobs("30d");
+  assert.strictEqual((report as string[]).length, 5000);
 });
 
 test("kills ctun after the timeout", async () => {

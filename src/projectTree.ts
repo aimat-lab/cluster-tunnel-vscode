@@ -121,6 +121,11 @@ export function droppedProject(dragged: string, target: string | undefined): str
   return dropped === dragged ? undefined : dropped;
 }
 
+/** True when `project` is `parent` or nested in it. */
+export function isInProject(project: string, parent: string): boolean {
+  return selfAndAncestors(project).includes(parent);
+}
+
 /** True when `project` or a project above it is in `hidden`. */
 export function isHiddenBy(project: string, hidden: ReadonlySet<string>): boolean {
   return selfAndAncestors(project).some((level) => hidden.has(level));

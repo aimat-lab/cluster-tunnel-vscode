@@ -3,7 +3,8 @@ import * as fs from "fs";
 import * as path from "path";
 import { test } from "node:test";
 import { JSDOM } from "jsdom";
-import { buildJobsTable, DEFAULT_FILTERS, DEFAULT_SORT, JobsSort, JobsTableModel, RowExtras } from "../../jobsTable";
+import { DEFAULT_FILTERS } from "../../jobsFilters";
+import { buildJobsTable, DEFAULT_SORT, JobsSort, JobsTableModel, RowExtras } from "../../jobsTable";
 import { ColumnLayout, DEFAULT_COLUMN_LAYOUT } from "../../columnLayout";
 import { GUARDED_STATUS, JOBS_REPORT, LOGGED_OUT_STATUS } from "../fixtures/ctunOutput";
 
@@ -33,7 +34,8 @@ function render(model: JobsTableModel) {
 
 function model(
   overrides: {
-    mode?: "jobs" | "review";
+    filtersOpen?: boolean;
+    focusedProject?: string;
     expanded?: string[];
     extras?: Map<string, RowExtras>;
     collapsed?: string[];
@@ -48,7 +50,9 @@ function model(
     loggingIn: new Set(),
     filters: DEFAULT_FILTERS,
     updatedAt: undefined,
-    mode: overrides.mode ?? "jobs",
+    filtersOpen: overrides.filtersOpen ?? false,
+    focusedProject: overrides.focusedProject,
+    loadingProject: false,
     expanded: new Set(overrides.expanded ?? []),
     selected: new Set(overrides.selected ?? []),
     extras: overrides.extras ?? new Map(),
@@ -62,14 +66,53 @@ function model(
 
 test("renders project groups, notes and the locked cluster", () => {
   const { app } = render(model());
-  assert.strictEqual(app.querySelector("select#project"), null);
   const text = app.textContent ?? "";
   assert.match(text, /htfm3/);
   assert.match(text, /Unassigned4no project in the job record/);
   assert.match(text, /Rerun of job:91/);
-  assert.doesNotMatch(text, /unreviewed/i);
   assert.match(text, /bwuni3 has no tunnel/);
-  assert.match(text, /3 notes to review/);
+  assert.match(text, /Jobs that ended before .+ are left out\.Show 30 daysShow all time/);
+});
+
+test("the closed filters are one line that says what they show", () => {
+  const { app, sent } = render(model());
+  assert.strictEqual(app.querySelector(".filter-panel"), null);
+  assert.match(app.querySelector(".filter-summary")!.textContent!, /^All projects · finished since /);
+  const toggle = app.querySelector<HTMLButtonElement>(".filter-toggle")!;
+  assert.strictEqual(toggle.getAttribute("aria-expanded"), "false");
+  toggle.click();
+  assert.deepStrictEqual(sent.at(-1), { type: "toggleFilters" });
+});
+
+test("the open filters pick states, the window, the cluster and columns", () => {
+  const { app, sent, click } = render(model({ filtersOpen: true }));
+  const group = (name: string) => app.querySelector(`.filter-panel [aria-label="${name}"]`)!;
+  click("Failed3", group("Status"));
+  click("30 days", group("Finished"));
+  click("haicore", group("Cluster"));
+  click("Note", group("Columns"));
+  click("Reset", group("Columns"));
+  assert.deepStrictEqual(sent.slice(-5), [
+    { type: "toggle", group: "failed" },
+    { type: "pickSince", since: "30d" },
+    { type: "pickCluster", cluster: "haicore" },
+    { type: "toggleColumn", column: "note" },
+    { type: "resetColumns" },
+  ]);
+});
+
+test("a project shown alone has no window, but a way back to all projects", () => {
+  const { app, sent, click } = render(model({ filtersOpen: true, focusedProject: "htfm" }));
+  assert.strictEqual(app.querySelector('.filter-panel [aria-label="Finished"]')!.textContent, "A project shows all its jobs, however old.");
+  assert.strictEqual(app.querySelector(".older"), null);
+  click("Show all projects");
+  assert.deepStrictEqual(sent.at(-1), { type: "showAllProjects" });
+});
+
+test("the end of the list offers the longer windows", () => {
+  const { app, sent, click } = render(model());
+  click("Show all time", app.querySelector(".older")!);
+  assert.deepStrictEqual(sent.at(-1), { type: "pickSince", since: "520w" });
 });
 
 test("a folded project band hides its jobs and asks the extension to unfold", () => {
@@ -208,7 +251,6 @@ test("renders the details of an expanded job and sends its actions", () => {
   assert.strictEqual(details.length, 2);
 
   const first = details[0].textContent ?? "";
-  assert.match(first, /Draft by the agent/);
   assert.match(first, /epoch 31 · val\/loss 0.690/);
   assert.match(first, /87d86d4 on main · pushed/);
   assert.match(first, /Previous run: job 91 on haicore \(Failed\)/);
@@ -220,12 +262,10 @@ test("renders the details of an expanded job and sends its actions", () => {
   assert.match(unpushed, /1 uncommitted files/);
   assert.doesNotMatch(unpushed, /Training/);
 
-  click("Confirm", details[0]);
-  click("Customize note writing…", details[0]);
+  click("Edit", details[0]);
   click("W&B ↗", details[0]);
-  assert.deepStrictEqual(sent.slice(-3), [
-    { type: "review", key: "haicore/101", action: "confirm" },
-    { type: "customizeNoteWriting" },
+  assert.deepStrictEqual(sent.slice(-2), [
+    { type: "editNote", key: "haicore/101" },
     { type: "openUrl", url: "https://wandb.ai/e/p/runs/r" },
   ]);
 });
@@ -243,26 +283,51 @@ test("shows the add-ons loading, then a muted line with its help command", () =>
   assert.deepStrictEqual(sent.at(-1), { type: "runCommand", command: "ctun.showWandbGuide" });
 });
 
+test("a render keeps an open details row and only swaps its content", () => {
+  const loading = new Map<string, RowExtras>([["haicore/101", { addOnLines: { state: "loading", labels: ["Training"] } }]]);
+  const { app, post } = render(model({ expanded: ["haicore/101"], extras: loading }));
+  const shown = app.querySelector(".details-row");
+  const loaded = new Map<string, RowExtras>([["haicore/101", { addOnLines: { state: "loaded", lines: [{ label: "Training", text: "epoch 31" }] } }]]);
+  post(model({ expanded: ["haicore/101"], extras: loaded }));
+  assert.strictEqual(app.querySelector(".details-row"), shown);
+  assert.match(shown?.textContent ?? "", /Trainingepoch 31/);
+});
+
+test("a render keeps the rows that did not change and rebuilds the one that did", () => {
+  const { app, post } = render(model());
+  const rowOf = (key: string) => app.querySelector(`.job[data-row-key="${key}"]`);
+  const [opened, other] = [rowOf("haicore/101"), rowOf("haicore/102")];
+  post(model({ expanded: ["haicore/101"] }));
+  assert.strictEqual(rowOf("haicore/102"), other);
+  assert.notStrictEqual(rowOf("haicore/101"), opened);
+  assert.strictEqual(rowOf("haicore/101")?.getAttribute("aria-expanded"), "true");
+  assert.strictEqual(rowOf("haicore/101")?.nextElementSibling?.className, "details-row");
+});
+
+test("after a new sort, a folded band and a hidden column the rows follow the model", () => {
+  const { app, post } = render(model());
+  // Each row by its key and how many cells it has, so a hidden column shows too.
+  const rowsOf = (table: Element) =>
+    [...table.querySelectorAll<HTMLElement>(".job-rows > *")].map((row) => `${row.dataset.rowKey ?? row.dataset.project ?? row.className}:${row.children.length}`);
+  const shown = () => rowsOf(app);
+  const expected = (posted: JobsTableModel) => rowsOf(render(posted).app);
+  const changes = [
+    model({ sort: { column: "id", direction: "ascending" } }),
+    model({ sort: { column: "id", direction: "ascending" }, collapsed: ["htfm"] }),
+    model({ expanded: ["haicore/103"], columnLayout: { ...DEFAULT_COLUMN_LAYOUT, hidden: ["note"] } }),
+    model(),
+  ];
+  for (const changed of changes) {
+    post(changed);
+    assert.deepStrictEqual(shown(), expected(changed));
+  }
+  assert.strictEqual(app.querySelectorAll(".table-wrapper").length, 1);
+});
+
 test("offers to load the commit list before it is loaded", () => {
   const { sent, click } = render(model({ expanded: ["haicore/101"] }));
   click("Show commits since job 91");
   assert.deepStrictEqual(sent.at(-1), { type: "loadChanges", key: "haicore/101" });
-});
-
-test("renders the review cards with their checked references", () => {
-  const { app, sent, click } = render(model({ mode: "review" }));
-  const cards = [...app.querySelectorAll(".review-card")];
-  assert.deepStrictEqual(
-    cards.map((card) => card.querySelector(".muted.small")?.textContent?.split(" · ")[0]),
-    ["Job 102 on haicore", "Job 101 on haicore", "Job 80 on haicore"],
-  );
-  assert.match(cards[1].textContent ?? "", /✓ commit:87d86d4 checked by ctun/);
-  click("Discard", cards[0]);
-  click("Show job", cards[1]);
-  assert.deepStrictEqual(sent.slice(-2), [
-    { type: "review", key: "haicore/102", action: "discard" },
-    { type: "showJob", key: "haicore/101" },
-  ]);
 });
 
 test("scrolls once to the row another tab revealed", () => {

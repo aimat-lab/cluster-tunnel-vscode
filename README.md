@@ -1,10 +1,10 @@
 # Cluster Tunnel for VS Code
 
 Your HPC clusters and Slurm jobs, inside VS Code. Log in with OTP, watch your jobs
-on every cluster, sort them into projects and read the notes your agents write
-about them.
+on every cluster, sort them into projects, read the notes your agents write about
+them, and see what each project costs in GPU hours.
 
-![Sidebar with Clusters and Projects, Cluster jobs tab open](docs/images/overview.gif)
+![A tour: the jobs of two clusters, one job's details, then the usage dashboard](docs/images/overview.gif)
 
 The extension is a thin wrapper around the
 [`ctun`](https://github.com/aimat-lab/cluster-tunnel) CLI. It has no SSH of its
@@ -38,7 +38,7 @@ cluster (or press Alt+Up / Alt+Down on it) to reorder them. **Log in**
 opens a small window for the OTP, password and budget. `ctun login -i` from an
 agent or terminal opens the same one.
 
-![Clusters and Projects views](docs/images/clusters-view.png)
+![Logging in to a cluster, whose jobs then join the table](docs/images/login.gif)
 
 ### All your jobs in one table
 
@@ -49,6 +49,27 @@ table shows. Click a project in the sidebar to see all its jobs, however old
 commits since the previous run of the same job.
 
 ![Cluster jobs table with project bands and an open job](docs/images/jobs-table.png)
+
+### See what your projects cost and how long you wait
+
+The **Cluster usage** tab (the button above the clusters, needs ctun 0.12) answers two
+questions from your own jobs of the last 7 to 180 days, on every cluster.
+
+**What does each project cost?** Total job, GPU or core hours per project, cluster or
+final state, or the same hours day by day.
+
+![GPU hours of the last 30 days, one bar per project with its share](docs/images/usage-projects.png)
+
+**How long will I wait if I ask for more hours?** The queue wait for each time limit you
+requested, per cluster. Here an 8-hour job waits about 2 hours on one cluster and 30
+minutes on the other.
+
+![Median queue wait by requested time limit, for two clusters](docs/images/usage-wait.png)
+
+More plots show the wait by weekday or time of day, and how much of their time limit your
+jobs use. Put the ones you need on the dashboard: split panes, drag the lines between them,
+and give each its own plot, cluster and project. Fetched jobs stay on your PC, so the plots
+also show while a cluster is not connected.
 
 ### Organize jobs into projects
 
@@ -70,16 +91,7 @@ it over the skill's own guide, and updating the skill keeps your file.
 The **Commands** tab lists every command sent to a cluster this session, with
 the state of each submitted job.
 
-![Commands tab](docs/images/commands-tab.png)
-
-### See your cluster usage
-
-The **Cluster usage** tab (the button above the clusters, needs ctun 0.12) shows
-where your job hours went and how long your jobs waited in the queue: per day, project,
-cluster, weekday or time limit. Its dashboard splits like tmux. Drag a line to resize,
-drag a pane by its bar to move it, and use the pencil to choose its plot, cluster and
-project. Fetched jobs stay on your PC, so the plots also show while a cluster is not
-connected.
+![Commands sent to a cluster, each submitted job with its state](docs/images/commands-tab.png)
 
 ### W&B training metrics
 
@@ -113,6 +125,7 @@ Tag W&B Runs**.
 npm install
 npm test            # compile + unit tests (fixture JSON, no cluster)
 npm run test:host   # starts a downloaded VS Code and activates the extension
+npm run film        # makes the README's GIFs and screenshots in a real VS Code with invented clusters
 npm run package     # builds cluster-tunnel-<version>.vsix
 ```
 

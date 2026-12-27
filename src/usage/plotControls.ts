@@ -1,4 +1,3 @@
-import { LIMIT_BOUNDS_HINT, LIMIT_BOUNDS_PATTERN } from "./limitGroups";
 import { PlotId, PLOTS, PlotSettings, SPLITS, STATISTICS, SUBMISSION_AXES, UNITS } from "./plotSettings";
 
 /** One entry of a select. */
@@ -7,12 +6,15 @@ export interface Choice {
   label: string;
 }
 
-/** How a setting is changed: a select, or a text that must match `pattern`. */
-export type Field = { label: string } & ({ choices: readonly Choice[] } | { pattern: string; hint: string });
+/** The select that changes a setting. */
+export interface Field {
+  label: string;
+  choices: readonly Choice[];
+}
 
 export type SettingId = keyof PlotSettings;
 /** The settings that only some plots use. */
-type OptionId = "splitBy" | "unit" | "submissionAxis" | "statistic" | "limitBounds";
+type OptionId = "splitBy" | "unit" | "submissionAxis" | "statistic";
 
 export const PLOT_CHOICES: readonly Choice[] = choices(PLOTS);
 
@@ -21,7 +23,6 @@ export const PLOT_OPTIONS: Record<OptionId, Field> = {
   unit: { label: "Unit", choices: choices(UNITS) },
   submissionAxis: { label: "X axis", choices: choices(SUBMISSION_AXES) },
   statistic: { label: "Show", choices: choices(STATISTICS) },
-  limitBounds: { label: "Limits (h)", pattern: LIMIT_BOUNDS_PATTERN, hint: LIMIT_BOUNDS_HINT },
 };
 
 /** The options each plot uses, in the order of their controls. */
@@ -30,7 +31,7 @@ export const OPTIONS_OF_PLOT: Record<PlotId, readonly OptionId[]> = {
   totalHours: ["splitBy", "unit"],
   waitDistribution: [],
   waitBySubmission: ["submissionAxis", "statistic"],
-  waitByLimit: ["limitBounds"],
+  waitByLimit: [],
   limitUse: [],
 };
 

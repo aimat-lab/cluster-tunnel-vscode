@@ -1,5 +1,3 @@
-import { DEFAULT_LIMIT_BOUNDS } from "./limitGroups";
-
 /** The plots of the "Cluster usage" window, in the order of its tabs. */
 export const PLOTS = [
   { id: "hoursPerDay", label: "Hours per day" },
@@ -47,8 +45,6 @@ export interface PlotSettings {
   unit: UnitId;
   submissionAxis: SubmissionAxisId;
   statistic: StatisticId;
-  /** Normalized by `normalizeLimitBounds`. */
-  limitBounds: string;
   /** Undefined is every cluster. */
   cluster?: string;
   /** This project and those nested in it; undefined is every project. */
@@ -61,7 +57,6 @@ export const DEFAULT_PLOT_SETTINGS: PlotSettings = {
   unit: "job",
   submissionAxis: "weekday",
   statistic: "mean",
-  limitBounds: DEFAULT_LIMIT_BOUNDS,
 };
 
 /** The lengths the period select offers, in days. */

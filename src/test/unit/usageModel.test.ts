@@ -76,7 +76,6 @@ test("the project choices have the parents of nested projects, and the chosen on
   );
   const project = plotTab!.controls.find(({ setting }) => setting === "project")!;
   assert.strictEqual(project.value, "gone");
-  assert.ok("choices" in project);
   assert.deepStrictEqual(project.choices.map(({ label }) => label), ["All projects", "htfm", "htfm › multihead", "gone"]);
 });
 

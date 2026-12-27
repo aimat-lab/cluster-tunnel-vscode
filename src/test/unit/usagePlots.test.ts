@@ -247,37 +247,50 @@ test("heatmap: Monday is the top row, and a cell needs three jobs", () => {
   assert.strictEqual(model.legend.length, HEAT_LEVELS);
 });
 
-test("wait by time limit: one box per cluster and limit, from five jobs", () => {
+test("wait by time limit: the median and quartiles per cluster and exact limit, from three jobs", () => {
   const jobs = [
     ...jobsWaiting(MONDAY, minutes(10, 20, 30, 40, 50), { limitSeconds: HOUR_S }),
-    ...jobsWaiting(MONDAY, minutes(1, 1, 1, 1), { limitSeconds: HOUR_S + 1 }),
+    ...jobsWaiting(MONDAY, minutes(1, 1), { limitSeconds: HOUR_S + 1 }),
     ...jobsWaiting(MONDAY, minutes(7), { limitSeconds: undefined }),
   ];
   const model = plot(jobs, { plot: "waitByLimit" });
-  const [box, ...others] = marksOf(model, "box");
-  assert.deepStrictEqual(others, []);
-  assertClose(box.x, 100 / 12);
-  assertClose(box.whiskerLow, waitPlace(14));
-  assertClose(box.boxLow, waitPlace(20));
-  assertClose(box.median, waitPlace(30));
-  assertClose(box.boxHigh, waitPlace(40));
-  assertClose(box.whiskerHigh, waitPlace(46));
+  assert.deepStrictEqual(model.marks.map(({ type }) => type), ["interval"]);
+  const [interval] = marksOf(model, "interval");
+  assertClose(interval.low, waitPlace(20));
+  assertClose(interval.center, waitPlace(30));
+  assertClose(interval.high, waitPlace(40));
   assert.deepStrictEqual(model.hoverAreas.map(({ title, lines }) => [title, lines[0].name, lines[0].value]), [
-    ["Median wait, limit up to 1 h", "haicore (n = 5)", "30 min"],
+    ["Median wait (IQR), limit 1.0 h", "haicore (n = 5)", "30 min (20 min to 40 min)"],
   ]);
-  assert.match(model.caption, /1 job without a time limit is left out\.$/);
+  assert.match(model.caption, /2 jobs with a time limit that .* are left out\. 1 job without a time limit is left out\.$/);
 });
 
-test("wait by time limit: the bounds divide the groups, and a limit on a bound is in the group below it", () => {
-  const jobs = [2, 2.5, 3, 24].flatMap((hours) => jobsWaiting(MONDAY, minutes(1, 2, 3, 4, 5), { limitSeconds: hours * HOUR_S }));
-  const model = plot(jobs, { plot: "waitByLimit", limitBounds: "2, 2.5, 12" });
-  assert.deepStrictEqual(model.xAxis.ticks, [
-    { at: 12.5, label: "up to 2 h" },
-    { at: 37.5, label: "2–2.5 h" },
-    { at: 62.5, label: "2.5–12 h" },
-    { at: 87.5, label: "over 12 h" },
-  ]);
-  assert.deepStrictEqual(marksOf(model, "box").map(({ x }) => x), [12.5, 37.5, 62.5, 87.5]);
+test("wait by time limit: the x axis is logarithmic, and one line and band go through all limits", () => {
+  const limitHours = [24, 2, 4, 1];
+  const jobs = limitHours.flatMap((hours) => jobsWaiting(MONDAY, minutes(1, 2, 3), { limitSeconds: hours * HOUR_S }));
+  const model = plot(jobs, { plot: "waitByLimit" });
+  const [line, ...otherLines] = marksOf(model, "line");
+  const [band, ...otherBands] = marksOf(model, "band");
+  assert.deepStrictEqual([otherLines, otherBands], [[], []]);
+  const places = line.points.map(({ x }) => x);
+  assert.deepStrictEqual(band.points.map(({ x }) => x), places);
+  assert.deepStrictEqual(marksOf(model, "dot").map(({ x }) => x), places);
+  assert.deepStrictEqual(marksOf(model, "interval"), []);
+  const [atOneHour, atTwoHours, atFourHours, atOneDay] = places;
+  assertClose(atTwoHours - atOneHour, atFourHours - atTwoHours);
+  assertClose((atOneDay - atOneHour) / (atTwoHours - atOneHour), Math.log2(24));
+  assert.deepStrictEqual(model.xAxis.ticks.map(({ label }) => label), ["1 h", "2 h", "4 h", "12 h", "1 d"]);
+});
+
+test("wait by time limit: the hover areas fill the plot and meet halfway between the limits", () => {
+  const jobs = [1, 4].flatMap((hours) => jobsWaiting(MONDAY, minutes(1, 2, 3), { limitSeconds: hours * HOUR_S }));
+  const model = plot(jobs, { plot: "waitByLimit" });
+  const [first, second] = model.hoverAreas;
+  const twoHours = model.xAxis.ticks.find(({ label }) => label === "2 h")!;
+  assert.strictEqual(first.left, 0);
+  assertClose(first.width, twoHours.at);
+  assertClose(second.left, twoHours.at);
+  assertClose(second.left + second.width, 100);
 });
 
 /** Percent of a log axis from 0.5 min to 2 days, which are 2880 min. */
@@ -330,7 +343,7 @@ test("every plot says what is missing without jobs, and with a job that never st
 
 test("wait plots say when every group is too small", () => {
   for (const settings of ALL_SETTINGS.filter(({ plot: id }) => id === "waitBySubmission" || id === "waitByLimit")) {
-    assert.match(plot([usageJob()], settings).emptyText ?? "", /has [35] jobs/);
+    assert.match(plot([usageJob()], settings).emptyText ?? "", /has 3 jobs/);
   }
 });
 

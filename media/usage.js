@@ -140,35 +140,10 @@
     return field;
   }
 
-  /** A labelled text that must match `pattern`. One being typed is left alone, and `onPick` gets it once it is valid. */
-  function textField(key, { label, value, pattern, hint }, onPick) {
-    const field = keep(key, { label, pattern, hint }, () => {
-      const node = el("label", "field");
-      const input = el("input", "input");
-      input.required = true;
-      input.pattern = pattern;
-      input.title = hint;
-      input.dataset.key = key;
-      input.addEventListener("change", () => {
-        if (input.validity.valid) onPick(input.value);
-      });
-      input.addEventListener("blur", () => {
-        if (!input.validity.valid) input.value = input.defaultValue;
-      });
-      node.append(el("span", "field-name", label), input);
-      return node;
-    });
-    const input = field.querySelector("input");
-    input.defaultValue = value;
-    if (input !== document.activeElement) input.value = value;
-    return field;
-  }
-
   /** The field of one plot setting; without `pane` it changes the plot tab on screen. */
   function plotControl(control, pane) {
     const { setting } = control;
-    const newField = control.choices ? selectField : textField;
-    return newField(`setting:${pane ?? "tab"}:${setting}`, control, (value) =>
+    return selectField(`setting:${pane ?? "tab"}:${setting}`, control, (value) =>
       vscode.postMessage({ type: "changePlot", pane, setting, value }),
     );
   }
@@ -676,10 +651,12 @@
         return barMark(mark);
       case "line":
         return lineMark(mark);
+      case "band":
+        return bandMark(mark);
+      case "dot":
+        return styled(el("span", `mark dot color-${mark.color}`), { left: mark.x, center: mark.y });
       case "interval":
         return intervalMark(mark);
-      case "box":
-        return boxMark(mark);
       case "cell": {
         const { left, bottom, width, height, level, text } = mark;
         return styled(el("span", `mark cell ${heatClass(level)}`, text), { left, bottom, width, height });
@@ -700,13 +677,29 @@
   }
 
   function lineMark({ points, color }) {
+    return pathMark(`mark curve color-${color}`, pathThrough(points));
+  }
+
+  /** Along the high edge, then back along the low one. */
+  function bandMark({ points, color }) {
+    const highEdge = points.map(({ x, high }) => ({ x, y: high }));
+    const lowEdge = points.map(({ x, low }) => ({ x, y: low }));
+    return pathMark(`mark band color-${color}`, `${pathThrough([...highEdge, ...lowEdge.reverse()])}Z`);
+  }
+
+  function pathThrough(points) {
+    return `M${points.map(({ x, y }) => `${x} ${100 - y}`).join("L")}`;
+  }
+
+  /** An SVG path over the whole plot area, in percent from its top left corner. */
+  function pathMark(className, pathData) {
     const svg = document.createElementNS(SVG_NAMESPACE, "svg");
     svg.setAttribute("viewBox", "0 0 100 100");
     svg.setAttribute("preserveAspectRatio", "none");
-    svg.setAttribute("class", `mark curve color-${color}`);
+    svg.setAttribute("class", className);
     svg.setAttribute("aria-hidden", "true");
     const path = document.createElementNS(SVG_NAMESPACE, "path");
-    path.setAttribute("d", `M${points.map(({ x, y }) => `${x} ${100 - y}`).join("L")}`);
+    path.setAttribute("d", pathData);
     svg.append(path);
     return svg;
   }
@@ -716,20 +709,6 @@
     node.append(el("span", "stem"), el("span", "cap high"));
     if (hasLowCap) node.append(el("span", "cap low"));
     node.append(el("span", "dot"));
-    return node;
-  }
-
-  function boxMark({ x, width, whiskerLow, boxLow, median, boxHigh, whiskerHigh, color }) {
-    const node = styled(el("span", `mark box color-${color}`), {
-      left: x,
-      width,
-      "whisker-low": whiskerLow,
-      "box-low": boxLow,
-      median,
-      "box-high": boxHigh,
-      "whisker-high": whiskerHigh,
-    });
-    node.append(el("span", "whisker"), el("span", "quartiles"), el("span", "median"));
     return node;
   }
 

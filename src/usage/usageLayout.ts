@@ -1,6 +1,5 @@
 import { renamedProject } from "../projectTree";
 import { DAY_MS } from "./calendar";
-import { normalizeLimitBounds } from "./limitGroups";
 import { Branch, fitted, Pane, PaneTree, panesOf, withSettings } from "./paneTree";
 import {
   DEFAULT_PERIOD,
@@ -93,14 +92,13 @@ export function normalizePeriod(value: unknown, fallback: UsagePeriod): UsagePer
 
 /** `value` as plot settings; a choice that does not exist becomes that of `fallback`. */
 export function normalizeSettings(value: unknown, fallback: PlotSettings): PlotSettings {
-  const { plot, splitBy, unit, submissionAxis, statistic, limitBounds, cluster, project } = asRecord(value);
+  const { plot, splitBy, unit, submissionAxis, statistic, cluster, project } = asRecord(value);
   return {
     plot: isIdOf(PLOTS, plot) ? plot : fallback.plot,
     splitBy: isIdOf(SPLITS, splitBy) ? splitBy : fallback.splitBy,
     unit: isIdOf(UNITS, unit) ? unit : fallback.unit,
     submissionAxis: isIdOf(SUBMISSION_AXES, submissionAxis) ? submissionAxis : fallback.submissionAxis,
     statistic: isIdOf(STATISTICS, statistic) ? statistic : fallback.statistic,
-    limitBounds: normalizeLimitBounds(limitBounds, fallback.limitBounds),
     ...(isName(cluster) && { cluster }),
     ...(isName(project) && { project }),
   };

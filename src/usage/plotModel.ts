@@ -57,19 +57,11 @@ export type Mark =
     }
   /** A line through the points in order. */
   | { type: "line"; points: { x: number; y: number }[]; color: ColorRole }
+  /** A shaded area between `low` and `high`, through the points in order. */
+  | { type: "band"; points: { x: number; low: number; high: number }[]; color: ColorRole }
+  | { type: "dot"; x: number; y: number; color: ColorRole }
   /** A dot at `center` with a bar from `low` to `high`; `hasLowCap` is false where the bar passes below 0. */
   | { type: "interval"; x: number; low: number; center: number; high: number; hasLowCap: boolean; color: ColorRole }
-  | {
-      type: "box";
-      x: number;
-      width: number;
-      whiskerLow: number;
-      boxLow: number;
-      median: number;
-      boxHigh: number;
-      whiskerHigh: number;
-      color: ColorRole;
-    }
   /** A heatmap cell; `level` counts from 0, the lowest, to `HEAT_LEVELS - 1`; undefined has too few jobs. */
   | { type: "cell"; left: number; bottom: number; width: number; height: number; level?: number; text: string }
   /** Text that starts just right of the point. */

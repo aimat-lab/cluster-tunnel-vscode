@@ -11,8 +11,8 @@ All notable changes to the ctun VS Code extension. The format follows
   hours went and how long your jobs waited, on every cluster, for the last 7 to 180 days or
   your own dates. Six plots: hours per day, total hours, wait distribution, wait by
   submission time, wait by time limit and time limit use. Its dashboard splits like tmux:
-  drag the lines and the panes, and give each pane its own plot, cluster and project. The
-  time limits that divide "wait by time limit" are yours to set. Needs ctun 0.12.
+  drag the lines and the panes, and give each pane its own plot, cluster and project.
+  Needs ctun 0.12.
 
 ### Changed
 

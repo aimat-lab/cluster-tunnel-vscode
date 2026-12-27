@@ -148,22 +148,6 @@ test("dates are sent only when they are in range, and a bad one goes back", () =
   assert.deepStrictEqual(sent.at(-1), { type: "pickDates", firstDay: "2026-12-05", lastDay: "2026-12-10" });
 });
 
-test("time limit bounds are sent only when they are valid, and bad ones go back", () => {
-  const { sent, pick, get, document } = render(model([{ type: "pickTab", tab: "waitByLimit" }]));
-  const selector = "[data-key='setting:tab:limitBounds']";
-  const input = get<HTMLInputElement>(selector);
-  assert.strictEqual(input.value, "1, 2, 3, 4, 12");
-  const sentBefore = sent.length;
-  for (const badBounds of ["", "two", "1, -2", "1 2 3 4 5 6 7 8 9 10"]) {
-    pick(selector, badBounds);
-    input.dispatchEvent(new document.defaultView!.Event("blur"));
-    assert.strictEqual(input.value, "1, 2, 3, 4, 12");
-  }
-  assert.strictEqual(sent.length, sentBefore);
-  pick(selector, "2, 2.5 12");
-  assert.deepStrictEqual(sent.at(-1), { type: "changePlot", setting: "limitBounds", value: "2, 2.5 12" });
-});
-
 test("an empty pane offers the plots", () => {
   const split: UsageMessage = { type: "splitPane", pane: "1", side: "right" };
   const closed = render(model([split, { type: "togglePane", pane: "5" }]));
@@ -290,7 +274,8 @@ test("every type of mark, a heatmap's legend and a plot without data are drawn",
     { type: "bar", left: 0, bottom: 40, width: 10, height: 5, color, growsTo: "right", isEnd: true },
     { type: "line", points: [{ x: 0, y: 0 }, { x: 50, y: 25 }], color },
     { type: "interval", x: 5, low: 0, center: 10, high: 20, hasLowCap: false, color },
-    { type: "box", x: 5, width: 4, whiskerLow: 1, boxLow: 2, median: 3, boxHigh: 4, whiskerHigh: 5, color },
+    { type: "dot", x: 30, y: 40, color },
+    { type: "band", points: [{ x: 0, low: 10, high: 30 }, { x: 50, low: 20, high: 60 }], color },
     { type: "cell", left: 0, bottom: 0, width: 10, height: 10, level: 3, text: "2h" },
     { type: "cell", left: 10, bottom: 0, width: 10, height: 10, text: "" },
     { type: "label", x: 5, y: 5, text: "<b>12 h</b>" },
@@ -307,7 +292,8 @@ test("every type of mark, a heatmap's legend and a plot without data are drawn",
   assert.ok(get(".bar.to-right").classList.contains("end"));
   assert.strictEqual(app.querySelector(".curve path")!.getAttribute("d"), "M0 100L50 75");
   assert.strictEqual(app.querySelectorAll(".interval .cap").length, 1);
-  assert.strictEqual(get(".box").style.getPropertyValue("--median"), "3%");
+  assert.strictEqual(get(".mark.dot").style.getPropertyValue("--center"), "40%");
+  assert.strictEqual(get(".band path").getAttribute("d"), "M0 70L50 40L50 80L0 90Z");
   assert.strictEqual(get(".cell.heat-3").textContent, "2h");
   assert.ok(app.querySelector(".cell.heat-none"));
   assert.strictEqual(get(".label").textContent, "<b>12 h</b>");
